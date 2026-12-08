@@ -1,0 +1,181 @@
+# Product Requirements Document (PRD)
+
+## Project: Mind the Gap AI
+
+**Version:** 2.0  
+**Status:** Approved — simplified architecture  
+**Owner:** Project Team
+
+---
+
+## 1. Overview
+
+### Product Name
+Mind the Gap AI
+
+### Product Title
+An AI-Powered Skill Assessment and Career Gap Analysis Platform for Improving Youth Employability.
+
+### Problem Statement
+Students and job seekers often do not know:
+- Which technical skills they actually possess.
+- Whether their skills match employer requirements.
+- Which skills they need to improve.
+- How to demonstrate their practical abilities.
+- What they should learn next.
+
+This gap between education and employability leads to underemployment, missed internship and placement opportunities, and wasted learning effort.
+
+### Proposed Solution
+A web platform that combines GitHub repository analysis, practical skill assessments, job-description analysis, skill-gap identification, and personalized learning roadmaps to help users understand their skill profile and close gaps toward job readiness.
+
+### Target Users
+1. College students looking for internships and placements.
+2. Local youth and job seekers looking to improve their technical skills.
+
+### Key Value Proposition
+Help users understand their actual skill level, identify gaps against real job requirements, and follow a personalized roadmap to improve employability — without guaranteeing employment or certification.
+
+### Project Fit
+Suitable for a VTU third-semester Community/Societal Project, college demonstrations, an internship portfolio, and a potential future startup — without enterprise overengineering.
+
+---
+
+## 2. Goals and Objectives
+
+### Primary Goals
+1. Enable users to assess and document their technical skills.
+2. Connect GitHub accounts to analyze repositories as skill evidence.
+3. Allow users to paste job descriptions and compare requirements against their skills.
+4. Generate personalized learning roadmaps based on identified gaps.
+5. Track learning progress over time.
+
+### Success Metrics
+- Users can register, log in, and complete onboarding and profile creation.
+- Users can connect a GitHub account and select repositories for analysis.
+- Users can complete at least one skill assessment (MCQ or coding).
+- Users can submit a job description and receive a gap analysis report.
+- Users can create and track a learning roadmap.
+- Users without GitHub accounts can still use profiles, assessments, and career analysis.
+
+---
+
+## 3. Non-Goals (Explicitly Out of Scope)
+- Guaranteeing employment, internships, professional certification, or placement.
+- Claiming that repository activity alone proves skill proficiency.
+- Inventing job requirements not present in user-submitted job descriptions.
+- Microservices, Kubernetes, Clerk, Supabase, Firebase, or mandatory paid AI APIs.
+- Training large language models from scratch.
+- Fabricating data, fake charts, or non-functional buttons.
+
+---
+
+## 4. Target Platform
+Web application (desktop and mobile responsive). Light theme, clean editorial visual style.
+
+---
+
+## 5. Application Modules
+
+| Module | Description | Status |
+|---|---|---|
+| Authentication & Onboarding | Registration, login, logout, protected routes, onboarding. | Planned (Phase 3) |
+| User Profiles | Student/job seeker profiles with personal and academic details. | Planned (Phase 3) |
+| Skill Management | Add, edit, remove technical skills; distinguish verified vs detected skills. | Planned (Phases 3, 5) |
+| GitHub Integration | Connect GitHub, select repositories, retrieve metadata, detect technologies. | Planned (Phases 4–5) |
+| Skill Evidence Dashboard | View repository-detected and assessment-verified skill evidence. | Planned (Phase 5) |
+| Practical Assessments | MCQs and programming challenges with test-case evaluation. | Planned (Phase 6) |
+| Job-Description Analysis | Paste JD, extract skills via NLP, compare against user skills. | Planned (Phases 7–8) |
+| Career Gap Analysis | Classify skills as matched, partially demonstrated, missing, or unassessed. | Planned (Phase 8) |
+| Learning Roadmaps | Priorities, milestones, exercises, project suggestions, progress tracking. | Planned (Phases 9–10) |
+| Opportunity Management | Admin-managed internship/job listings. | Planned (Phase 11) |
+| Admin Dashboard | Access control, assessment management, opportunity management. | Planned (Phase 11) |
+
+`[VERIFIED]` Currently implemented: frontend foundation (Phase 1) and a previous backend foundation that must be replaced in Phase 2. All business modules above are planned, not implemented.
+
+---
+
+## 6. Functional Requirements
+
+### 6.1 Authentication and User Onboarding
+- FR-01: Users can register with full name, email, and password.
+- FR-02: Users can log in and log out.
+- FR-03: Protected routes require authentication.
+- FR-04: New users complete onboarding (role, education level, interests).
+- FR-05: Authentication is managed by FastAPI: Argon2id password hashing, signed JWT access tokens, HttpOnly cookies, refresh-token rotation, and CSRF protection. No secrets are exposed in frontend code.
+
+### 6.2 Profiles and Skills
+- FR-06: Users can create and edit their profile.
+- FR-07: Users can add, edit, and remove technical skills.
+- FR-08: Skills are tagged as either "assessment-verified" or "repository-detected".
+- FR-09: Users without GitHub accounts can use profiles, assessments, and career analysis.
+
+### 6.3 GitHub Integration
+- FR-10: Users can connect a GitHub account securely.
+- FR-11: Users can select which repositories to analyze.
+- FR-12: System retrieves repository metadata (languages, stars, forks, description, last updated).
+- FR-13: System identifies programming languages and technologies from repository evidence.
+- FR-14: System does not claim repository activity alone proves skill proficiency.
+
+### 6.4 Skill Assessments
+- FR-15: Assessments support multiple-choice questions (MCQs).
+- FR-16: Assessments support programming challenges where feasible.
+- FR-17: System evaluates answers and coding submissions using defined rules and test cases.
+- FR-18: Assessment results are stored and linked to the user.
+- FR-19: Passing an assessment marks the skill as "assessment-verified".
+
+### 6.5 Career Gap Analysis
+- FR-20: Users can paste a job description text.
+- FR-21: System extracts technical skills using spaCy, scikit-learn, and rule-based extraction.
+- FR-22: System compares extracted job skills against the user's available skill evidence.
+- FR-23: Each skill is classified as: matched, partially demonstrated, missing, or unassessed.
+- FR-24: System provides an explanation for each classification.
+- FR-25: System never invents job requirements not present in the submitted description.
+
+### 6.6 Learning Roadmaps
+- FR-26: System recommends learning priorities based on identified gaps.
+- FR-27: Roadmaps include milestones, practical exercises, and project suggestions.
+- FR-28: Users can track completion of roadmap items.
+
+### 6.7 Admin and Opportunity Management
+- FR-29: Admin can manage access control through trusted server-side logic.
+- FR-30: Admin can create, edit, and delete assessments.
+- FR-31: Admin can create, edit, and delete opportunities (internships/jobs).
+- FR-32: Users can view available opportunities.
+
+---
+
+## 7. Non-Functional Requirements
+
+| Category | Requirement |
+|---|---|
+| Performance | Core pages load within 3 seconds on standard broadband. |
+| Accessibility | WCAG 2.1 AA contrast ratios; keyboard navigable. |
+| Responsiveness | Mobile-first; works on phones, tablets, and desktops. |
+| Security | No secrets in frontend; HTTPS in production; parameterized DB access; validated inputs. |
+| Maintainability | Simple modular monolith; TypeScript types; documented code. |
+| Testing | Vitest (frontend), Pytest (backend); meaningful unit and integration tests. |
+
+---
+
+## 8. Constraints
+- Free and open-source tools wherever possible.
+- No unnecessary frameworks, paid APIs, microservices, or complicated infrastructure.
+- Must run locally with clear instructions.
+- Environment variables for all secrets and configuration.
+
+---
+
+## 9. Out of Scope for MVP
+- Real-time chat or collaboration.
+- Payment processing.
+- Email notifications beyond authentication flows.
+- Mobile native apps.
+
+---
+
+## 10. Approval
+This PRD is the source of truth for product requirements. Architecture and database details are in `docs/ARCHITECTURE.md` and `docs/DATABASE.md`.
+
+**Prepared by:** Project Team  
+**Date:** Phase 0 — Documentation revision (simplified architecture)
