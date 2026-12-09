@@ -43,12 +43,34 @@ flowchart TB
 - Authorization: identity from verified token; ownership checks in services; admin role from application `user_roles` table.
 - Business logic in `services/`; versioned routes in `api/routes/`; validation with Pydantic schemas.
 - Database access through SQLAlchemy 2.x models/sessions; migrations through Alembic.
-- AI/NLP: spaCy, scikit-learn, and rule-based extraction (later phases); GitHub calls via httpx.
+- AI/NLP: Phase 7 uses deterministic, catalogue-based keyword/alias extraction (no paid AI API / no LLM). spaCy/scikit-learn remain future options only if later phases explicitly adopt them; GitHub calls via httpx.
 
 ### 2.3 Database (Neon PostgreSQL)
 - Application-owned `users` table; no external auth schema and no `auth.uid()` functions.
 - UUID primary keys for all internal records; foreign keys reference application user UUID.
 - Backend-enforced ownership; no provider-specific RLS policies.
+
+### 2.4 Phase 7 gap-analysis flow (`[COMPLETED]`)
+
+```mermaid
+flowchart LR
+    UI[Career page] -->|POST /api/v1/gap-analysis/analyze + CSRF| API[gap_analysis route]
+    API --> SVC[gap_analysis service]
+    SVC --> EX[skill_extraction service]
+    EX --> CAT[(skills catalogue)]
+    SVC --> US[(user_skills)]
+    SVC --> AS[(assessment_attempts)]
+    SVC --> GH[(github_repositories/technologies)]
+    SVC --> JD[(job_descriptions)]
+    SVC --> GA[(gap_analyses)]
+    GA --> UI2[Career detail/history]
+```
+
+- Input: authenticated user submits title/company/raw JD text.
+- Extraction: deterministic catalogue/alias/boundary matching; required/preferred section heuristic; unmatched technical terms returned for review.
+- Evidence comparison: declared skills + submitted assessment evidence + GitHub repository technology evidence (read-only).
+- Output: stored JD + analysis snapshot with matched/partial/missing results, explanations, recommendations, and limitations.
+- Safety: JD treated as untrusted plain text; no auto-mutation of user skills or assessment records.
 
 ---
 

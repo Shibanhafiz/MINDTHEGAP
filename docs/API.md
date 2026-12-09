@@ -137,6 +137,84 @@ Public-repository analysis only. No GitHub OAuth, no private repository access, 
 | GET | `/api/v1/github/analyses/{analysis_id}` | One owned analysis detail by analysis id. |
 | DELETE | `/api/v1/github/repositories/{repository_id}` | Delete an owned repository and cascaded analyses/evidence (204). |
 
+## 8. Job description analysis and skill gap detection (`[COMPLETED]` - Phase 7)
+
+Deterministic, catalogue-based JD analysis. No paid AI API and no advanced NLP/LLM model is used. All endpoints require authentication; mutating endpoints require CSRF. Ownership is enforced by `user_id` from the verified session and non-owned records return `404`.
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/api/v1/gap-analysis/analyze` | Body `{title?, company?, raw_text}`. Validates input, extracts catalogue skills from raw text, compares against user evidence, stores JD + analysis snapshot, returns `GapAnalysisDetail` (201). |
+| GET | `/api/v1/gap-analysis?limit=&offset=` | List current user's saved analyses (newest first) with summary counts. |
+| GET | `/api/v1/gap-analysis/{analysis_id}` | Return one owned analysis detail. |
+| DELETE | `/api/v1/gap-analysis/{analysis_id}` | Delete one owned analysis and its owned job description (204). |
+
+Request:
+
+```json
+{
+  "title": "Junior Backend Developer Intern",
+  "company": "Example Labs",
+  "raw_text": "Requirements: Python, FastAPI, PostgreSQL, Git. Nice to have: Docker, React."
+}
+```
+
+Validation:
+- `title` optional, max 200 chars (trimmed; empty becomes null).
+- `company` optional, max 200 chars (trimmed; empty becomes null).
+- `raw_text` required, trimmed, min 20 chars, max 20,000 chars.
+- Pydantic validation failures return `422`; service-level validation failures return `400`.
+
+`GapAnalysisDetail` response (shape):
+
+```json
+{
+  "id": "uuid",
+  "job_description_id": "uuid",
+  "title": "...",
+  "company": "...",
+  "raw_text": "...",
+  "created_at": "2026-...",
+  "required_skill_count": 4,
+  "preferred_skill_count": 2,
+  "matched_skill_count": 1,
+  "partial_skill_count": 2,
+  "missing_skill_count": 3,
+  "extracted_required_skills": [
+    {"skill_id":"uuid","skill_name":"Python","category_name":"Programming Languages","requirement_type":"required","matched_text":"Python","evidence_snippet":"..."}
+  ],
+  "extracted_preferred_skills": [],
+  "unmatched_terms": ["Kubernetes"],
+  "skill_results": [
+    {
+      "skill_id":"uuid",
+      "skill_name":"Python",
+      "category_name":"Programming Languages",
+      "requirement_type":"required",
+      "status":"matched|partial|missing",
+      "explanation":"...",
+      "matched_text":"Python",
+      "evidence":[{"kind":"declared_skill|assessment|github_repository","label":"...","detail":"..."}],
+      "recommended_action":"..."
+    }
+  ],
+  "recommendations": [
+    {"priority":1,"skill_name":"Git","requirement_type":"required","reason":"...","action":"..."}
+  ],
+  "limitations": ["..."]
+}
+```
+
+Behaviour and limits:
+- JD text is treated as untrusted input. It is stored as plain text and rendered as plain text by the frontend (no HTML execution).
+- Extraction is deterministic and catalogue-based (existing `skills`/aliases/boundary-aware matching). It may miss skills not present in the catalogue/alias map and may misclassify requirement type in unusually formatted JDs.
+- Required vs preferred is a heuristic based on nearby section headings (`Requirements`/`Must have` vs `Nice to have`/`Preferred`/`Bonus` etc.); default is required when no preferred section applies.
+- Unmatched technical terms are heuristic candidates for manual review; they are not confirmed skills and are not auto-added to the catalogue/profile.
+- Evidence comparison uses actual stored evidence only: declared `user_skills` (self-declared, not independently verified), submitted assessment attempts (evidence only; does not auto-change proficiency), and GitHub repository technology detections (repository evidence, not proof of authorship/proficiency).
+- Status meanings: `matched` = submitted assessment evidence exists; `partial` = declared skill and/or GitHub evidence exists without submitted assessment evidence; `missing` = no supporting evidence found. Preferred skills are reported separately and prioritized after required gaps.
+- Recommendations are rule-based priority ordering (required missing, required partial, preferred missing, preferred partial). No course/certification/market-stat guarantees are generated.
+- The endpoint stores the submitted JD and analysis snapshot; it does not modify `user_skills`, assessment records, or GitHub analysis records.
+
+
 Request:
 
 ```json
@@ -193,19 +271,17 @@ Behaviour and limits:
 - Detected technologies are mapped to the existing skills catalogue when names match; mapping does not add skills to a profile and does not change proficiency/assessment scores.
 - Repository evidence is not proof of individual authorship or practical proficiency.
 
-## 8. Planned endpoints (remaining phases)
+## 9. Planned endpoints (remaining phases)
 
-### Job descriptions and gap analysis (Phases 7-8)
-- `POST /api/v1/job-descriptions`, `GET /api/v1/users/me/job-descriptions`.
-- `POST /api/v1/gap-analysis` -> `{id, results: [{skill, classification, explanation}], created_at}`.
-
-### Roadmaps (Phases 9-10)
+### Roadmaps (Phases 9-10) (`[PLANNED]`)
 - `GET /api/v1/roadmaps`, `POST /api/v1/roadmaps`.
 - `GET /api/v1/roadmaps/{id}/items`, `PATCH /api/v1/roadmap-items/{id}`.
 
-### Opportunities and admin (Phase 11)
+### Opportunities and admin (Phase 11) (`[PLANNED]`)
 - `GET /api/v1/opportunities`.
 - `GET/POST/PUT/DELETE /api/v1/admin/assessments`, `POST /api/v1/admin/opportunities` - admin role checked server-side.
+
+Note: Phase 8/9/10/11 endpoints above remain planned. The current Phase 7 implementation already provides JD analysis + gap results under `/api/v1/gap-analysis/*`; future phases may extend this with roadmap generation and richer workflow, but no Phase 8 endpoint is implemented yet.
 
 ---
 

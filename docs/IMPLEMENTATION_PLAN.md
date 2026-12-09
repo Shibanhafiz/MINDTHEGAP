@@ -98,23 +98,23 @@ Work proceeds one phase at a time. Each phase must be verified (tests pass, buil
 - **Depends on:** Phase 3.
 - **Done when:** a user can connect GitHub, select repositories and see detected skills as evidence without a proficiency claim.
 
-### Phase 7 — Job description NLP analysis
-- **Functionality:** paste JD; spaCy + rule-based skill extraction.
-- **Files:** `api/routes/job_descriptions.py`, `services/nlp.py`, Career UI.
-- **Database:** job_descriptions.
-- **API:** `/api/v1/job-descriptions`.
-- **Tests:** extraction cases; no invented requirements.
-- **Depends on:** Phases 4–5.
-- **Done when:** only skills present in text are extracted.
+### Phase 7 - Job description analysis and skill gap detection (`[COMPLETED]`)
+- **Functionality:** authenticated JD submission (title/company/text); deterministic catalogue/alias extraction; required/preferred heuristic; unmatched technical terms; gap comparison against declared skills, submitted assessment evidence, and GitHub repository technology evidence; matched/partial/missing results; prioritized recommendations; saved history/detail/delete.
+- **Files:** `api/routes/gap_analysis.py`, `services/skill_extraction.py`, `services/gap_analysis.py`, `schemas/gap_analysis.py`, `models/job_description.py`, `models/gap_analysis.py`, frontend `pages/Career.tsx`, `pages/CareerAnalysisDetail.tsx`, `types/gapAnalysis.ts`.
+- **Database:** `job_descriptions` and `gap_analyses` were created by `0001_initial_schema`; Phase 7 migration `0006_gap_analysis_indexes` adds `gap_analyses_job_description_id_idx`.
+- **API:** `POST/GET/GET/{id}/DELETE /api/v1/gap-analysis` (analyze + history/detail/delete).
+- **Tests:** backend service/API tests (extraction aliases/duplicates/required-vs-preferred, gap statuses/evidence, auth/CSRF/ownership/CRUD/validation); frontend Career tests (submit/loading/error/result/history rendering).
+- **Depends on:** Phases 3-6.
+- **Done when:** only catalogue skills present in text are extracted; results use real stored evidence; no auto-mutation of skills/assessments; ownership/CSRF enforced. `[COMPLETED]`
 
-### Phase 8 — Career gap analysis
-- **Functionality:** classify matched / partially demonstrated / missing / unassessed with explanations.
-- **Files:** `api/routes/gap_analysis.py`, results UI.
-- **Database:** gap_analyses.
-- **API:** `/api/v1/gap-analysis`.
-- **Tests:** classification logic.
-- **Depends on:** Phases 4–5, 7.
-- **Done when:** transparent gap report displayed.
+### Phase 8 - Personalized learning roadmaps (`[PLANNED]`)
+- **Functionality:** priorities, milestones, exercises, projects, completion tracking from gap results.
+- **Files:** `api/routes/roadmaps.py`, `services/roadmap.py`, Roadmap UI.
+- **Database:** roadmaps, roadmap_items.
+- **API:** `/api/v1/roadmaps`, `/api/v1/roadmap-items/{id}`.
+- **Tests:** generation and completion.
+- **Depends on:** Phase 7.
+- **Done when:** roadmap reflects real gaps. `[NOT STARTED]`
 
 ### Phase 9 — Personalized learning roadmaps
 - **Functionality:** priorities, milestones, exercises, projects, completion tracking.

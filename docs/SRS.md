@@ -85,13 +85,34 @@ The system covers FastAPI-managed authentication, profiles, skill management, Gi
 | SRS-JD-02 | Extract skills | spaCy + rule-based extraction; only skills present in text are extracted. | Planned (Phase 7) |
 | SRS-JD-03 | Store analysis | Stored with user id and timestamp. | Planned (Phase 7) |
 
-### 2.7 Career Gap Analysis
+### 2.6 Job Description Analysis (`[COMPLETED - Phase 7]`)
 
 | ID | Requirement | Acceptance Criteria | Status |
 |---|---|---|---|
-| SRS-GAP-01 | Compare skills | JD skills compared against user skill evidence. | Planned (Phase 8) |
-| SRS-GAP-02 | Classify skills | matched / partially_demonstrated / missing / unassessed with explanation. | Planned (Phase 8) |
-| SRS-GAP-03 | View report | User can view full gap analysis report. | Planned (Phase 8) |
+| SRS-JD-01 | Accept job description | Authenticated user can submit optional title/company and required JD text (min 20, max 20,000 chars). | Completed (Phase 7) |
+| SRS-JD-02 | Extract skills | Deterministic catalogue/alias/boundary matching extracts skills present in text; no paid AI/LLM claim. | Completed (Phase 7) |
+| SRS-JD-03 | Required/preferred + unmatched | Extraction distinguishes required/preferred via section-heading heuristic and returns unmatched technical terms for review. | Completed (Phase 7) |
+| SRS-JD-04 | Store analysis | JD and analysis snapshot stored with authenticated user ownership and timestamps. | Completed (Phase 7) |
+| SRS-JD-05 | Input safety | JD treated as untrusted plain text; validation/auth/CSRF/ownership enforced. | Completed (Phase 7) |
+
+### 2.6 Job Description Analysis (`[COMPLETED - Phase 7]`)
+
+| ID | Requirement | Acceptance Criteria | Status |
+|---|---|---|---|
+| SRS-JD-01 | Accept job description | Authenticated user can submit optional title/company and required JD text (min 20, max 20,000 chars). | Completed (Phase 7) |
+| SRS-JD-02 | Extract skills | Deterministic catalogue/alias/boundary matching extracts skills present in text; no paid AI/LLM claim. | Completed (Phase 7) |
+| SRS-JD-03 | Required/preferred + unmatched | Extraction distinguishes required/preferred via section-heading heuristic and returns unmatched technical terms for review. | Completed (Phase 7) |
+| SRS-JD-04 | Store analysis | JD and analysis snapshot stored with authenticated user ownership and timestamps. | Completed (Phase 7) |
+| SRS-JD-05 | Input safety | JD treated as untrusted plain text; validation/auth/CSRF/ownership enforced. | Completed (Phase 7) |
+
+### 2.7 Career Gap Analysis (`[COMPLETED - Phase 7]`)
+
+| ID | Requirement | Acceptance Criteria | Status |
+|---|---|---|---|
+| SRS-GAP-01 | Compare skills | Extracted JD skills compared against declared user skills, submitted assessment evidence, and GitHub repository technology evidence. | Completed (Phase 7) |
+| SRS-GAP-02 | Classify skills | Each extracted skill classified as matched / partial / missing with explanation and evidence source; required/preferred shown separately. | Completed (Phase 7) |
+| SRS-GAP-03 | Produce report | Structured report returned/stored with counts, skill results, recommendations, unmatched terms, and limitations. | Completed (Phase 7) |
+| SRS-GAP-04 | No false evidence | No proficiency auto-update; GitHub evidence not treated as authorship/proficiency proof; declared skills not treated as independently verified. | Completed (Phase 7) |
 
 ### 2.8 Learning Roadmaps
 

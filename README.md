@@ -232,9 +232,9 @@ Create the required backend environment file from the project's environment exam
 - [x] Backend authentication
 - [x] Skills management
 - [x] Skill assessment module (MCQ)
-- [ ] GitHub repository analysis
-- [ ] Job description skill extraction
-- [ ] Skill gap analysis
+- [x] GitHub repository analysis (Phase 6)
+- [x] Job description skill extraction (Phase 7, deterministic catalogue-based)
+- [x] Skill gap analysis (Phase 7, evidence-based)
 - [ ] Personalized learning roadmap
 - [ ] End-to-end testing
 - [ ] Deployment

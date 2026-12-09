@@ -131,15 +131,36 @@ erDiagram
 
 `id uuid PK`, `attempt_id uuid FK→assessment_attempts(id) ON DELETE CASCADE`, `question_id uuid FK→assessment_questions(id) ON DELETE RESTRICT`, `selected_option_id uuid FK→assessment_options(id) ON DELETE RESTRICT`, `is_correct boolean NOT NULL default false`, `answered_at timestamptz NOT NULL default now()`. Unique `(attempt_id, question_id)`.
 
-### 3.14 job_descriptions
+### 3.14 job_descriptions (`[COMPLETED]` - Phase 7 schema present; table created by migration `0001_initial_schema`)
 
-`id uuid PK`, `user_id uuid FK→users(id)`, `title text`, `company text`, `raw_text text NOT NULL`, `extracted_skills jsonb`, `created_at timestamptz`.
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid PK default gen_random_uuid() | |
+| user_id | uuid NOT NULL FK -> users(id) ON DELETE CASCADE | Owner; indexed (`job_descriptions_user_id_idx`). |
+| title | text NULL | Optional JD title (trimmed in app layer). |
+| company | text NULL | Optional company name (trimmed in app layer). |
+| raw_text | text NOT NULL | Submitted JD text (stored as plain text; treated as untrusted input). |
+| extracted_skills | jsonb NULL | Extraction snapshot (`required`, `preferred`, `unmatched_terms`). |
+| created_at | timestamptz NOT NULL default now() | |
 
-### 3.15 gap_analyses
+### 3.15 gap_analyses (`[COMPLETED]` - Phase 7 schema present; table created by migration `0001_initial_schema`, index added by `0006_gap_analysis_indexes`)
 
-`id uuid PK`, `user_id uuid FK→users(id)`, `job_description_id uuid FK→job_descriptions(id)`, `results jsonb NOT NULL`, `created_at timestamptz`.
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid PK default gen_random_uuid() | |
+| user_id | uuid NOT NULL FK -> users(id) ON DELETE CASCADE | Owner; indexed (`gap_analyses_user_id_idx`). |
+| job_description_id | uuid NOT NULL FK -> job_descriptions(id) ON DELETE CASCADE | Indexed (`gap_analyses_job_description_id_idx`, added in `0006_gap_analysis_indexes`). |
+| results | jsonb NOT NULL | Analysis snapshot: summary counts, extracted required/preferred skills, unmatched terms, per-skill results, recommendations. |
+| created_at | timestamptz NOT NULL default now() | |
 
-Each result: `{ "skill": "...", "classification": "matched|partially_demonstrated|missing|unassessed", "explanation": "..." }`.
+Phase 7 `results` shape (implemented):
+- `summary`: `{required_skill_count, preferred_skill_count, matched_skill_count, partial_skill_count, missing_skill_count}`
+- `required_skills[]` / `preferred_skills[]`: extracted catalogue skill evidence (`skill_id`, `skill_name`, `category_name`, `requirement_type`, `matched_text`, `evidence_snippet`)
+- `unmatched_terms[]`: heuristic technical terms not matched to catalogue (manual review only)
+- `skill_results[]`: `{skill_id, skill_name, category_name, requirement_type, status=matched|partial|missing, explanation, matched_text, evidence[], recommended_action}`
+- `recommendations[]`: `{priority, skill_name, requirement_type, reason, action}`
+
+Evidence kinds stored/rendered: `declared_skill` (self-declared), `assessment` (submitted attempt evidence), `github_repository` (repo technology detection evidence). No proficiency is auto-updated by Phase 7.
 
 ### 3.16 roadmaps
 

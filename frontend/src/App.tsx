@@ -16,6 +16,7 @@ import { AssessmentAttemptPage } from './pages/AssessmentAttempt';
 import { AssessmentResultPage } from './pages/AssessmentResult';
 import { AssessmentHistory } from './pages/AssessmentHistory';
 import { Career } from './pages/Career';
+import { CareerAnalysisDetail } from './pages/CareerAnalysisDetail';
 import { Roadmap } from './pages/Roadmap';
 
 function App() {
@@ -126,6 +127,14 @@ function App() {
               element={
                 <ProtectedRoute>
                   <Career />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/career/:analysisId"
+              element={
+                <ProtectedRoute>
+                  <CareerAnalysisDetail />
                 </ProtectedRoute>
               }
             />

@@ -128,13 +128,14 @@ Web application (desktop and mobile responsive). Light theme, clean editorial vi
 - FR-18: Assessment results are stored and linked to the user.
 - FR-19: Passing an assessment marks the skill as "assessment-verified". Phase 5 shows the latest result on the skill without changing saved proficiency.
 
-### 6.5 Career Gap Analysis
-- FR-20: Users can paste a job description text.
-- FR-21: System extracts technical skills using spaCy, scikit-learn, and rule-based extraction.
-- FR-22: System compares extracted job skills against the user's available skill evidence.
-- FR-23: Each skill is classified as: matched, partially demonstrated, missing, or unassessed.
-- FR-24: System provides an explanation for each classification.
-- FR-25: System never invents job requirements not present in the submitted description.
+### 6.5 Job Description Analysis and Career Gap Analysis (`[COMPLETED - Phase 7]`)
+- FR-20: Authenticated users can submit job title/company (optional) and paste a job description (validated min/max length). `[COMPLETED]`
+- FR-21: System deterministically extracts technical skills from submitted text using the existing skill catalogue/aliases and boundary-aware matching (no paid AI API, no advanced NLP/LLM claim). `[COMPLETED]`
+- FR-22: System compares extracted skills against actual stored evidence: declared user skills, submitted assessment attempts, and GitHub repository technology detections. `[COMPLETED]`
+- FR-23: Each skill is classified as matched, partial, or missing with explanation and evidence source. Required/preferred is shown separately using a heuristic section-heading classifier. `[COMPLETED]`
+- FR-24: System provides a gap report with per-skill explanations, prioritized recommendations, unmatched technical terms, and limitations. `[COMPLETED]`
+- FR-25: Users can list, open, and delete their own saved analyses (owner-only). `[COMPLETED]`
+- FR-26: Phase 7 does not auto-modify user skill proficiency or assessment records. `[COMPLETED]`
 
 ### 6.6 Learning Roadmaps
 - FR-26: System recommends learning priorities based on identified gaps.

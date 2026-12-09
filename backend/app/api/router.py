@@ -2,6 +2,7 @@ from fastapi import APIRouter
 
 from app.api.routes.assessments import router as assessments_router
 from app.api.routes.auth import router as auth_router
+from app.api.routes.gap_analysis import router as gap_analysis_router
 from app.api.routes.github import router as github_router
 from app.api.routes.health import router as health_router
 from app.api.routes.profiles import router as profiles_router
@@ -9,9 +10,10 @@ from app.api.routes.skills import router as skills_router
 
 api_router = APIRouter()
 
-api_router.include_router(health_router, prefix="/health")
+api_router.include_router(health_router, prefix="/health", tags=["health"])
 api_router.include_router(auth_router, prefix="/auth")
 api_router.include_router(profiles_router, prefix="/profiles")
 api_router.include_router(skills_router, prefix="/skills")
 api_router.include_router(assessments_router, prefix="/assessments")
 api_router.include_router(github_router, prefix="/github")
+api_router.include_router(gap_analysis_router, prefix="/gap-analysis")

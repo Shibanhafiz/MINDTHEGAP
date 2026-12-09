@@ -1,6 +1,6 @@
 # Mind the Gap AI — Backend
 
-FastAPI backend for Mind the Gap AI, an AI-powered skill assessment and career
+FastAPI backend for Mind the Gap AI, a skill assessment and career
 gap analysis platform for improving youth employability.
 
 > **Status:** `[COMPLETED]` Phase 2 database foundation: the backend now uses
@@ -16,6 +16,9 @@ gap analysis platform for improving youth employability.
 > `[COMPLETED]` Phase 4 adds Skills Management under `/api/v1/skills`
 > (revision `0003_skills_management`).
 > `[COMPLETED]` Phase 5 adds MCQ skill assessments under `/api/v1/assessments`
+> and the in-progress service layer follows the target FastAPI module layout.
+> `[COMPLETED]` Phase 6 adds public GitHub repository analysis under `/api/v1/github` (strict URL validation, deterministic evidence extraction, ownership/CSRF-protected endpoints).
+> `[COMPLETED]` Phase 7 adds deterministic JD skill extraction + evidence-based gap analysis under `/api/v1/gap-analysis` (auth+CSRF+ownership; no AI/LLM claim; no skill/assessment auto-mutation).
 > (revision `0004_skill_assessments`), including a seeded question bank,
 > server-side scoring, result review and paginated history.
 
