@@ -17,6 +17,10 @@ import type {
   UserSkill,
 } from '../types/skills';
 import { PROFICIENCY_LEVELS } from '../types/skills';
+import type {
+  AttemptHistory,
+  AttemptHistoryItem,
+} from '../types/assessments';
 
 const selectClass =
   'block w-full border border-slate-300 rounded-md px-3 py-2 text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500';
@@ -37,6 +41,9 @@ export const Skills = () => {
   const [catalogue, setCatalogue] = useState<CatalogueResponse | null>(null);
   const [skills, setSkills] = useState<UserSkill[]>([]);
   const [summary, setSummary] = useState<SkillSummary>(emptySummary);
+  const [latestAssessments, setLatestAssessments] = useState<
+    Record<string, AttemptHistoryItem>
+  >({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
@@ -88,6 +95,28 @@ export const Skills = () => {
   useEffect(() => {
     void loadSkills();
   }, [loadSkills]);
+
+  useEffect(() => {
+    let active = true;
+    api
+      .get<AttemptHistory>('/api/v1/assessments/attempts?limit=50')
+      .then((data) => {
+        if (!active) return;
+        const latest: Record<string, AttemptHistoryItem> = {};
+        for (const item of data.items) {
+          if (item.status === 'submitted' && !latest[item.skill_id]) {
+            latest[item.skill_id] = item;
+          }
+        }
+        setLatestAssessments(latest);
+      })
+      .catch(() => {
+        // Assessment results are supplementary; never break the Skills page.
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const openAdd = () => {
     setEditing(null);
@@ -256,6 +285,7 @@ export const Skills = () => {
                 <SkillCard
                   key={skill.id}
                   skill={skill}
+                  assessment={latestAssessments[skill.skill_id]}
                   onEdit={openEdit}
                   onDelete={(item) => void remove(item)}
                 />

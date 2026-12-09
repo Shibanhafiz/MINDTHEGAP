@@ -12,7 +12,7 @@
 
 Mind the Gap AI is a **modular monolith**: one React single-page application talking to one FastAPI backend, backed by one Neon PostgreSQL database. There are no microservices, no external identity provider, no Kubernetes, and no mandatory paid AI APIs.
 
-`[VERIFIED]` Current code still reflects an earlier Supabase-based backend foundation; it will be replaced in Phase 2. The target described here is the approved design.
+`[VERIFIED]` Phases 0–5 are implemented and verified: frontend foundation, Neon/SQLAlchemy/Alembic backend, authentication and profiles, skills management, and MCQ skill assessments. The target described here is the approved design; remaining work is GitHub integration, coding challenges, NLP, gap analysis, roadmaps and admin.
 
 ```mermaid
 flowchart TB
@@ -105,16 +105,16 @@ mind-the-gap-AI/
 │   │   └── tests/
 │   ├── .env.example
 │   └── package.json
-├── backend/                    # Earlier Supabase foundation exists; replace in Phase 2
+├── backend/                    # Implemented (Phases 2–5)
 │   ├── app/
 │   │   ├── main.py
 │   │   ├── core/{config,security,errors}.py
 │   │   ├── db/{base,session}.py
-│   │   ├── models/
+│   │   ├── models/            # identity, skills, assessments
 │   │   ├── schemas/
-│   │   ├── services/
+│   │   ├── services/          # auth, profiles, skills, assessments, seeds
 │   │   └── api/{router.py,routes/}
-│   ├── alembic/                # Migration environment + versions
+│   ├── alembic/                # Migration environment + versions (0001–0004)
 │   ├── tests/
 │   └── requirements.txt
 └── README.md
@@ -143,10 +143,14 @@ mind-the-gap-AI/
 | Authorization | Identity from verified JWT; user-scoped queries filtered by application user UUID; admin role checked server-side. |
 | GitHub token | Encrypted at rest, backend-only, never returned to frontend. |
 | Input validation | Pydantic models on backend; form validation on frontend. |
+| Assessment integrity | Questions and the exact served set are stored server-side; answer keys, correctness flags and explanations are never returned before submission. Scoring is server-side, and submitted attempts are immutable. |
 
 ---
 
-## 7. Data Flows (planned)
+## 7. Data Flows (implemented and planned)
+
+### Assessment → verified result (implemented Phase 5)
+User browses the assessment catalogue → chooses a skill and difficulty → the backend starts a new 3-question attempt or resumes an existing in-progress one → the exact served questions are persisted in `assessment_attempt_questions` → answer selections are saved per question while the attempt is in progress → submit triggers server-side scoring from `assessment_options.is_correct`, stores correct count, percentage and elapsed time → the result endpoint returns the selected/correct options and explanations. Answer keys are never exposed before submission, and a submitted attempt cannot be changed. The Skills page can display the latest result without changing the user's saved proficiency.
 
 ### GitHub → skill evidence
 User connects GitHub → backend stores encrypted token → backend lists public repositories → user selects repositories → backend detects languages/technologies → `user_skills` rows with `repository_detected` evidence → UI shows evidence sources. No proficiency claim is made.
@@ -163,8 +167,8 @@ Missing/partial skills become prioritized milestones with exercises and project 
 
 `[VERIFIED]`
 - Phase 1 frontend foundation exists: layout, routing, design system, landing page, dashboard shell.
-- Earlier backend foundation exists with Supabase-specific code that must be replaced in Phase 2.
-- Only `GET /api/v1/health` exists as an API endpoint.
+- Phase 2 backend foundation uses SQLAlchemy 2.x + psycopg 3 against Neon, with Alembic migrations and a real database health check.
+- The frontend consumes all implemented endpoints through the centralized API client.
 
 `[COMPLETED]` Phase 3 implements FastAPI authentication (register/login/refresh/logout/me) and profile read/update, with Argon2id, signed short-lived JWT cookies, rotating refresh families, CSRF double-submit validation and in-process rate limits. The frontend consumes these endpoints through its centralized API client.
 
@@ -176,7 +180,9 @@ Authorization checks use the server-side authorization role only.
 
 `[COMPLETED]` Phase 4 adds a database-backed Skills Management module: skill category/catalogue tables, user-owned skill records with proficiency, acquisition source, optional experience/evidence/notes, server-side search and filters, and a real summary. The frontend Skills page uses the centralized API client and existing UI components.
 
-`[NOT COMPLETED]` GitHub, repository analysis, assessments, NLP, gap analysis, roadmaps, admin and opportunities are planned only.
+`[COMPLETED]` Phase 5 adds multiple-choice skill assessments: a seeded question bank, public catalogue/detail, authenticated 3-question attempts with autosaved answers, server-side scoring, result review with explanations, paginated history, and latest-result display on the Skills page. Submitted attempts are immutable and answer keys are not exposed pre-submission.
+
+`[NOT COMPLETED]` GitHub integration/repository analysis, coding challenges, automatic `assessment_verified` skill marking, NLP, gap analysis, roadmaps, admin and opportunities are planned only.
 
 ---
 
@@ -186,3 +192,13 @@ This architecture supersedes the previous Supabase-based version. Changes must b
 
 **Prepared by:** Project Team  
 **Date:** Phase 0 — Documentation revision (simplified architecture)
+
+### 8.5 GitHub repository analysis security (Phase 6)
+
+- Public repositories only; no GitHub OAuth tokens and no private repository access.
+- Strict URL validation before any network call: HTTPS only, host `github.com` only, no credentials/port/query/fragment, exactly one owner/repo path segment, optional `.git` suffix normalized.
+- SSRF controls: fixed configured GitHub API base URL (`https://api.github.com` default), server-constructed API paths only, redirects disabled, 10s timeout, bounded response/file/tree/manifest reads.
+- GitHub error handling: 404 -> not found/private/unavailable; 403+`x-ratelimit-remaining: 0` or 429 -> rate limited (429); other 403 -> access denied; network/invalid upstream payload -> safe 502.
+- README content is treated as untrusted text and summarized as plain display text; it is never rendered as HTML and never used as technology evidence.
+- No repository code execution, dependency installation, or script evaluation.
+- Repository endpoints require authentication; analyze/delete require CSRF; all repository/analysis queries are scoped by authenticated `user_id` (non-owned records return 404).

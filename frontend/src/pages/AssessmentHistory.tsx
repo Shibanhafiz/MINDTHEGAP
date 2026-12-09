@@ -1,0 +1,205 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { DifficultyBadge } from '../components/assessments/DifficultyBadge';
+import { Button } from '../components/ui/Button';
+import { Card } from '../components/ui/Card';
+import { EmptyState } from '../components/ui/EmptyState';
+import { Loading } from '../components/ui/Loading';
+import { ApiError, api } from '../lib/api';
+import { formatDateTime } from '../lib/format';
+import type { AttemptHistory } from '../types/assessments';
+
+const PAGE_SIZE = 10;
+
+function message(error: unknown, fallback: string): string {
+  return error instanceof ApiError ? error.message : fallback;
+}
+
+export const AssessmentHistory = () => {
+  const [data, setData] = useState<AttemptHistory | null>(null);
+  const [offset, setOffset] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const history = await api.get<AttemptHistory>(
+        `/api/v1/assessments/attempts?limit=${PAGE_SIZE}&offset=${offset}`,
+      );
+      setData(history);
+    } catch (err) {
+      setError(message(err, 'Unable to load your attempt history.'));
+    } finally {
+      setLoading(false);
+    }
+  }, [offset]);
+
+  useEffect(() => {
+    let active = true;
+    api
+      .get<AttemptHistory>(
+        `/api/v1/assessments/attempts?limit=${PAGE_SIZE}&offset=${offset}`,
+      )
+      .then((history) => {
+        if (!active) return;
+        setData(history);
+        setError('');
+      })
+      .catch((err) => {
+        if (!active) return;
+        setError(message(err, 'Unable to load your attempt history.'));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [offset]);
+
+  const page = Math.floor(offset / PAGE_SIZE) + 1;
+  const totalPages = data ? Math.max(1, Math.ceil(data.total / PAGE_SIZE)) : 1;
+
+  return (
+    <div>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
+        <div>
+          <Link to="/assessments" className="text-sm text-indigo-600 hover:underline">
+            ← All assessments
+          </Link>
+          <h1 className="text-2xl font-bold text-slate-900 mt-2">Attempt history</h1>
+          <p className="text-sm text-slate-600 mt-1">
+            Every assessment attempt you have started, newest first.
+          </p>
+        </div>
+        <Button asChild variant="secondary">
+          <Link to="/assessments">Browse assessments</Link>
+        </Button>
+      </div>
+
+      {error && (
+        <div className="mb-4 flex items-center justify-between gap-4 bg-red-50 border border-red-100 text-red-800 rounded-md p-4 text-sm">
+          <span>{error}</span>
+          <Button variant="secondary" onClick={() => void load()}>
+            Retry
+          </Button>
+        </div>
+      )}
+
+      {loading && !data ? (
+        <Loading>Loading history…</Loading>
+      ) : data && data.items.length === 0 ? (
+        <EmptyState
+          title="No attempts yet"
+          description="Start an assessment to see your results and progress here."
+          action={
+            <Button asChild>
+              <Link to="/assessments">Browse assessments</Link>
+            </Button>
+          }
+        />
+      ) : (
+        data && (
+          <Card className="p-0">
+            <ul className="divide-y divide-slate-100">
+              {data.items.map((item) => {
+                const submitted = item.status === 'submitted';
+                const target = submitted
+                  ? `/assessments/attempts/${item.id}/result`
+                  : `/assessments/attempts/${item.id}`;
+                return (
+                  <li
+                    key={item.id}
+                    className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4"
+                  >
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Link
+                          to={target}
+                          className="font-medium text-slate-900 hover:text-indigo-600"
+                        >
+                          {item.skill_name}
+                        </Link>
+                        <DifficultyBadge difficulty={item.difficulty} />
+                        <span
+                          className={`inline-flex items-center px-2.5 py-0.5 rounded text-xs font-medium ${
+                            submitted
+                              ? 'bg-green-100 text-green-700'
+                              : 'bg-amber-100 text-amber-700'
+                          }`}
+                        >
+                          {submitted ? 'Submitted' : 'In progress'}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-500 mt-1">
+                        {submitted ? 'Submitted' : 'Started'}{' '}
+                        {formatDateTime(
+                          submitted && item.submitted_at
+                            ? item.submitted_at
+                            : item.started_at,
+                        )}{' '}
+                        · {item.total_questions} questions
+                      </p>
+                    </div>
+                    <div className="flex items-center justify-between sm:justify-end gap-4">
+                      <div className="text-right">
+                        <p className="text-sm font-semibold text-slate-900">
+                          {submitted && item.score_percentage != null
+                            ? `${item.score_percentage.toFixed(2)}%`
+                            : 'Not scored'}
+                        </p>
+                        <p className="text-xs text-slate-500">
+                          {submitted
+                            ? `${item.correct_answers}/${item.total_questions} correct`
+                            : 'Resume to finish'}
+                        </p>
+                      </div>
+                      <Button asChild variant="secondary">
+                        <Link to={target}>
+                          {submitted ? 'Review' : 'Resume'}
+                        </Link>
+                      </Button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </Card>
+        )
+      )}
+
+      {data && data.total > 0 && (
+        <div className="mt-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-sm text-slate-600">
+          <p>
+            Page {page} of {totalPages} · {data.total} attempt
+            {data.total === 1 ? '' : 's'}
+          </p>
+          <div className="flex gap-2">
+            <Button
+              variant="secondary"
+              disabled={loading || offset === 0}
+              onClick={() => {
+                setLoading(true);
+                setOffset(Math.max(0, offset - PAGE_SIZE));
+              }}
+            >
+              Previous
+            </Button>
+            <Button
+              variant="secondary"
+              disabled={loading || offset + PAGE_SIZE >= data.total}
+              onClick={() => {
+                setLoading(true);
+                setOffset(offset + PAGE_SIZE);
+              }}
+            >
+              Next
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

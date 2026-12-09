@@ -2,6 +2,7 @@ import { useAuth } from '../hooks/useAuth';
 import { Card } from '../components/ui/Card';
 import { EmptyState } from '../components/ui/EmptyState';
 import { Button } from '../components/ui/Button';
+import { Link } from 'react-router-dom';
 
 export const Dashboard = () => {
   const { user } = useAuth();
@@ -37,7 +38,9 @@ export const Dashboard = () => {
         description="Start by creating your profile, taking an assessment, or analyzing a job description."
         action={
           <div className="flex gap-2">
-            <Button variant="primary">Take an assessment</Button>
+            <Button asChild variant="primary">
+              <Link to="/assessments">Take an assessment</Link>
+            </Button>
             <Button variant="secondary">Analyze a job description</Button>
           </div>
         }

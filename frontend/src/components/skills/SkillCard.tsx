@@ -1,10 +1,13 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Card } from '../ui/Card';
 import { Button } from '../ui/Button';
 import type { UserSkill } from '../../types/skills';
+import type { AttemptHistoryItem } from '../../types/assessments';
 
 interface SkillCardProps {
   skill: UserSkill;
+  assessment?: AttemptHistoryItem | null;
   onEdit: (skill: UserSkill) => void;
   onDelete: (skill: UserSkill) => void;
 }
@@ -18,7 +21,7 @@ const sourceLabels: Record<string, string> = {
   other: 'Other',
 };
 
-export function SkillCard({ skill, onEdit, onDelete }: SkillCardProps) {
+export function SkillCard({ skill, assessment, onEdit, onDelete }: SkillCardProps) {
   const [confirming, setConfirming] = useState(false);
 
   return (
@@ -68,6 +71,27 @@ export function SkillCard({ skill, onEdit, onDelete }: SkillCardProps) {
         >
           View evidence
         </a>
+      )}
+
+      {assessment && (
+        <div className="mt-3 rounded-md border border-green-200 bg-green-50 p-3 text-sm">
+          <div className="flex items-center justify-between gap-3">
+            <span className="font-medium text-green-800">Latest assessment</span>
+            <span className="font-bold text-green-800">
+              {Number(assessment.score_percentage ?? 0).toFixed(2)}%
+            </span>
+          </div>
+          <p className="text-xs text-green-700 mt-1 capitalize">
+            {assessment.difficulty} · {assessment.correct_answers}/
+            {assessment.total_questions} correct
+          </p>
+          <Link
+            to={`/assessments/attempts/${assessment.id}/result`}
+            className="inline-block mt-2 text-xs font-medium text-green-800 hover:underline"
+          >
+            Review result
+          </Link>
+        </div>
       )}
 
       <div className="mt-auto pt-4 flex gap-2">

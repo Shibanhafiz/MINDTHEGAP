@@ -9,7 +9,12 @@ import { Dashboard } from './pages/Dashboard';
 import { Profile } from './pages/Profile';
 import { Skills } from './pages/Skills';
 import { GitHub } from './pages/GitHub';
+import { GitHubRepositoryDetail } from './pages/GitHubRepositoryDetail';
 import { Assessments } from './pages/Assessments';
+import { AssessmentInstructions } from './pages/AssessmentInstructions';
+import { AssessmentAttemptPage } from './pages/AssessmentAttempt';
+import { AssessmentResultPage } from './pages/AssessmentResult';
+import { AssessmentHistory } from './pages/AssessmentHistory';
 import { Career } from './pages/Career';
 import { Roadmap } from './pages/Roadmap';
 
@@ -69,10 +74,50 @@ function App() {
               }
             />
             <Route
+              path="/github/:repositoryId"
+              element={
+                <ProtectedRoute>
+                  <GitHubRepositoryDetail />
+                </ProtectedRoute>
+              }
+            />
+            <Route
               path="/assessments"
               element={
                 <ProtectedRoute>
                   <Assessments />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/assessments/history"
+              element={
+                <ProtectedRoute>
+                  <AssessmentHistory />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/assessments/attempts/:attemptId"
+              element={
+                <ProtectedRoute>
+                  <AssessmentAttemptPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/assessments/attempts/:attemptId/result"
+              element={
+                <ProtectedRoute>
+                  <AssessmentResultPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/assessments/:skillId"
+              element={
+                <ProtectedRoute>
+                  <AssessmentInstructions />
                 </ProtectedRoute>
               }
             />

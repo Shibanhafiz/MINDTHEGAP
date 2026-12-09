@@ -20,9 +20,8 @@ Work proceeds one phase at a time. Each phase must be verified (tests pass, buil
 | 3 | Authentication and student profiles | `[COMPLETED]` | FastAPI auth endpoints, Argon2id, JWT cookies, refresh rotation/CSRF, profile CRUD, frontend integration |
 | 3.5 | Browser verification and consistency audit | `[COMPLETED]` | Browser-level auth flow verified; role distinction documented and regression-tested; lint warnings resolved |
 | 4 | Skills Management | `[COMPLETED]` | 0003 migration, seed catalogue, skills CRUD/filters/summary API, Skills page |
-| 4 | GitHub integration | Pending |
-| 5 | Repository analysis and skill evidence | Pending |
-| 6 | Practical skill assessments | Pending |
+| 5 | Practical skill assessments (MCQ) | `[COMPLETED]` | 0004 migration, idempotent 72-question seed, server-scored attempts/results/history, Assessments UI, Skills latest-result display |
+| 6 | GitHub integration and repository analysis | Pending | |
 | 7 | Job description NLP analysis | Pending |
 | 8 | Career gap analysis | Pending |
 | 9 | Personalized learning roadmaps | Pending |
@@ -30,7 +29,7 @@ Work proceeds one phase at a time. Each phase must be verified (tests pass, buil
 | 11 | Admin and opportunities | Pending |
 | 12 | Testing, deployment and documentation | Pending |
 
-`[VERIFIED]` Earlier Supabase-based backend and frontend foundations exist. The frontend is being adapted in Phase 1; the backend will be replaced in Phase 2.
+`[VERIFIED]` Phases 0–5 are implemented and verified. Phase 5 was completed with MCQ assessments only; coding challenges and automatic skill verification remain future work.
 
 ---
 
@@ -71,32 +70,33 @@ Work proceeds one phase at a time. Each phase must be verified (tests pass, buil
 - **Depends on:** Phase 2.
 - **Done when:** full registration → login → profile loop works end to end.
 
-### Phase 4 — GitHub integration
-- **Functionality:** configure GitHub OAuth, encrypted token storage, fetch public repositories.
-- **Files:** `api/routes/github.py`, `services/github.py`, GitHub page.
-- **Database:** github_connections.
-- **API:** `/api/v1/github/auth-url`, `/callback`, `/repositories`.
-- **Tests:** mocked GitHub client.
-- **Depends on:** Phase 3.
-- **Done when:** user can connect and list repositories.
-
-### Phase 5 — Repository analysis and skill evidence
-- **Functionality:** language/technology detection, repository selection, evidence records.
-- **Files:** `services/repo_analysis.py`, Skills/evidence UI.
-- **Database:** repositories, user_skills.
-- **API:** `/api/v1/github/repositories/{id}/select`, `/api/v1/users/me/skills`.
-- **Tests:** detection rules.
-- **Depends on:** Phases 3–4.
-- **Done when:** detected skills shown with source; no proficiency claim.
-
-### Phase 6 — Practical skill assessments
-- **Functionality:** MCQs, coding challenges where feasible, test-case evaluation, results.
-- **Files:** `api/routes/assessments.py`, `services/assessment.py`, Assessments UI.
-- **Database:** assessments, assessment_questions, assessment_attempts.
-- **API:** `/api/v1/assessments`, `/api/v1/assessments/{id}/attempt`.
-- **Tests:** evaluator and result storage.
+### Phase 4 — Skills Management (`[COMPLETED]`)
+- **Functionality:** catalogue browsing, user-owned skills with proficiency, acquisition source, optional experience/evidence/notes, server-side search/filter/summary.
+- **Files:** `app/models/{skill,skill_category,user_skill}.py`, `services/skills.py`, `api/routes/skills.py`, `seed_skills.py`; frontend `pages/Skills.tsx`, `components/skills/*`, `types/skills.ts`.
+- **Database:** `skill_categories`, extended `skills`, extended `user_skills` (revision `0003_skills_management`).
+- **API:** `/api/v1/skills`, `/catalogue`, `/summary`, `/{user_skill_id}`.
+- **Tests:** skills API/auth/ownership/duplicate/filter tests; frontend Skills tests.
 - **Depends on:** Phases 2–3.
-- **Done when:** passing result verifies a skill.
+- **Done when:** a user can add, edit, filter and delete skills from the catalogue against real data.
+
+### Phase 5 — Practical skill assessments (`[COMPLETED]`)
+- **Functionality:** MCQ assessments with a curated question bank, catalogue/instructions, authenticated attempt flow, autosaved answers, server-side scoring, result review with explanations, paginated history, and latest-result display on Skills. Fixed 3 questions per attempt across beginner/intermediate/advanced.
+- **Deferred:** coding challenges and test-case evaluation; automatic `assessment_verified` marking of `user_skills` (the latest result is shown without changing saved proficiency).
+- **Files:** `app/models/{assessment_question,assessment_attempt}.py`, `services/assessments.py`, `services/assessment_seed.py`, `api/routes/assessments.py`, `seed_assessments.py`, `tests/test_assessments_api.py`; frontend assessment pages/components/types/tests.
+- **Database:** normalized `assessment_questions`, `assessment_options`, `assessment_attempts`, `assessment_attempt_questions`, `assessment_attempt_answers` (revision `0004_skill_assessments`, replacing empty legacy scaffolding).
+- **API:** `/api/v1/assessments/catalogue`, `/{skill_id}`, `/{skill_id}/start`, `/attempts`, `/attempts/{id}`, `/attempts/{id}/answers`, `/attempts/{id}/submit`, `/attempts/{id}/result`.
+- **Tests:** catalogue/availability, auth/CSRF, ownership, no pre-submit answer leakage, server-side scoring, immutability, pagination, seed idempotency; frontend catalogue/instructions/attempt/result/history and Skills integration tests.
+- **Depends on:** Phases 2–4.
+- **Done when:** a user can browse assessments, complete and submit an attempt, review the result and see it in history with persisted Neon data.
+
+### Phase 6 — GitHub integration and repository analysis
+- **Functionality:** configure GitHub OAuth, encrypted token storage, fetch public repositories, select repositories, detect languages/technologies and record evidence.
+- **Files:** `api/routes/github.py`, `services/github.py`, `services/repo_analysis.py`, GitHub page, Skills evidence UI.
+- **Database:** `github_connections`, `repositories`, `user_skills`.
+- **API:** `/api/v1/github/auth-url`, `/callback`, `/repositories`, `/repositories/{id}/select`.
+- **Tests:** mocked GitHub client and detection rules.
+- **Depends on:** Phase 3.
+- **Done when:** a user can connect GitHub, select repositories and see detected skills as evidence without a proficiency claim.
 
 ### Phase 7 — Job description NLP analysis
 - **Functionality:** paste JD; spaCy + rule-based skill extraction.
@@ -104,7 +104,7 @@ Work proceeds one phase at a time. Each phase must be verified (tests pass, buil
 - **Database:** job_descriptions.
 - **API:** `/api/v1/job-descriptions`.
 - **Tests:** extraction cases; no invented requirements.
-- **Depends on:** Phase 3.
+- **Depends on:** Phases 4–5.
 - **Done when:** only skills present in text are extracted.
 
 ### Phase 8 — Career gap analysis
@@ -113,7 +113,7 @@ Work proceeds one phase at a time. Each phase must be verified (tests pass, buil
 - **Database:** gap_analyses.
 - **API:** `/api/v1/gap-analysis`.
 - **Tests:** classification logic.
-- **Depends on:** Phases 5, 7.
+- **Depends on:** Phases 4–5, 7.
 - **Done when:** transparent gap report displayed.
 
 ### Phase 9 — Personalized learning roadmaps

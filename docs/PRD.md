@@ -79,19 +79,19 @@ Web application (desktop and mobile responsive). Light theme, clean editorial vi
 
 | Module | Description | Status |
 |---|---|---|
-| Authentication & Onboarding | Registration, login, logout, protected routes, onboarding. | Planned (Phase 3) |
-| User Profiles | Student/job seeker profiles with personal and academic details. | Planned (Phase 3) |
-| Skill Management | Add, edit, remove technical skills; distinguish verified vs detected skills. | Planned (Phases 3, 5) |
-| GitHub Integration | Connect GitHub, select repositories, retrieve metadata, detect technologies. | Planned (Phases 4–5) |
-| Skill Evidence Dashboard | View repository-detected and assessment-verified skill evidence. | Planned (Phase 5) |
-| Practical Assessments | MCQs and programming challenges with test-case evaluation. | Planned (Phase 6) |
+| Authentication & Onboarding | Registration, login, logout, protected routes, onboarding. | `[COMPLETED]` auth (Phase 3); onboarding pending |
+| User Profiles | Student/job seeker profiles with personal and academic details. | `[COMPLETED]` (Phase 3) |
+| Skill Management | Add, edit, remove technical skills; distinguish verified vs detected skills. | `[COMPLETED]` (Phase 4) |
+| GitHub Integration | Submit public GitHub repo URL, retrieve metadata/languages/manifests, detect technologies as evidence. | Completed (Phase 6, public repos only; no OAuth/private repos) |
+| Skill Evidence Dashboard | View repository-detected skill evidence with confidence/source/warnings; assessment evidence remains separate. | Completed for repository evidence (Phase 6) |
+| Practical Assessments | MCQs and programming challenges with test-case evaluation. | MCQ assessments `[COMPLETED]` (Phase 5); coding challenges deferred |
 | Job-Description Analysis | Paste JD, extract skills via NLP, compare against user skills. | Planned (Phases 7–8) |
 | Career Gap Analysis | Classify skills as matched, partially demonstrated, missing, or unassessed. | Planned (Phase 8) |
 | Learning Roadmaps | Priorities, milestones, exercises, project suggestions, progress tracking. | Planned (Phases 9–10) |
 | Opportunity Management | Admin-managed internship/job listings. | Planned (Phase 11) |
 | Admin Dashboard | Access control, assessment management, opportunity management. | Planned (Phase 11) |
 
-`[VERIFIED]` Currently implemented: frontend foundation (Phase 1) and a previous backend foundation that must be replaced in Phase 2. All business modules above are planned, not implemented.
+`[VERIFIED]` Currently implemented: frontend foundation (Phase 1), Neon/SQLAlchemy/Alembic backend foundation (Phase 2), authentication and profiles (Phase 3), skills management (Phase 4), and MCQ skill assessments (Phase 5). GitHub analysis, NLP, gap analysis, roadmaps, admin and opportunities remain planned.
 
 ---
 
@@ -110,19 +110,23 @@ Web application (desktop and mobile responsive). Light theme, clean editorial vi
 - FR-08: Skills are tagged as either "assessment-verified" or "repository-detected".
 - FR-09: Users without GitHub accounts can use profiles, assessments, and career analysis.
 
-### 6.3 GitHub Integration
-- FR-10: Users can connect a GitHub account securely.
+### 6.3 GitHub Integration (`[COMPLETED - limited]` Phase 6)
+- FR-10 `[PLANNED]`: Users can connect a GitHub account securely (OAuth/private repos not implemented).
+- FR-10a `[COMPLETED]`: Users can submit a public GitHub repository URL for analysis.
+- FR-10b `[COMPLETED]`: System validates URL strictly and uses fixed GitHub API endpoints only.
+- FR-10c `[COMPLETED]`: System retrieves public metadata/languages/relevant files/manifests/README and stores analysis history.
+- FR-10d `[COMPLETED]`: System shows detected technologies, evidence, confidence, and limitations; no proficiency/authorship claims.
 - FR-11: Users can select which repositories to analyze.
 - FR-12: System retrieves repository metadata (languages, stars, forks, description, last updated).
 - FR-13: System identifies programming languages and technologies from repository evidence.
 - FR-14: System does not claim repository activity alone proves skill proficiency.
 
 ### 6.4 Skill Assessments
-- FR-15: Assessments support multiple-choice questions (MCQs).
+- FR-15: Assessments support multiple-choice questions (MCQs) with four options and exactly one correct answer.
 - FR-16: Assessments support programming challenges where feasible.
 - FR-17: System evaluates answers and coding submissions using defined rules and test cases.
 - FR-18: Assessment results are stored and linked to the user.
-- FR-19: Passing an assessment marks the skill as "assessment-verified".
+- FR-19: Passing an assessment marks the skill as "assessment-verified". Phase 5 shows the latest result on the skill without changing saved proficiency.
 
 ### 6.5 Career Gap Analysis
 - FR-20: Users can paste a job description text.

@@ -45,9 +45,9 @@ Mind the Gap AI addresses this by bringing skill assessment, technical evidence 
 
 ## Planned Features
 
-> Features below are planned and will be marked as implemented as development progresses — see [Development Status](#development-status) for current progress.
+> Items below describe the full platform vision. Implemented modules are marked; see [Development Status](#development-status) for current progress.
 
-1. **Skill Assessment** — evaluate users' technical knowledge through structured assessments and controlled questions.
+1. **Skill Assessment** — evaluate users' technical knowledge through structured assessments and controlled questions. *Implemented for MCQ assessments (Phase 5).*
 2. **GitHub Profile Analysis** — analyze public GitHub repositories to identify relevant technologies and project evidence.
 3. **Job Description Analysis** — extract required technical skills and competencies from job descriptions.
 4. **Skill Gap Analysis** — compare a user's demonstrated skills with the requirements of a selected role.
@@ -227,10 +227,11 @@ Create the required backend environment file from the project's environment exam
 - [x] System architecture planning
 - [x] Frontend foundation
 - [x] Frontend API integration foundation
-- [ ] Neon PostgreSQL integration
-- [ ] SQLAlchemy models and Alembic migrations
-- [ ] Backend authentication
-- [ ] Skill assessment module
+- [x] Neon PostgreSQL integration
+- [x] SQLAlchemy models and Alembic migrations
+- [x] Backend authentication
+- [x] Skills management
+- [x] Skill assessment module (MCQ)
 - [ ] GitHub repository analysis
 - [ ] Job description skill extraction
 - [ ] Skill gap analysis

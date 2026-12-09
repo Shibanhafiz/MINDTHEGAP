@@ -25,7 +25,7 @@ refresh 30/minute, keyed by client IP. Multi-worker deployments require a shared
 rate-limit store before relying on these limits globally; no external service is
 added for the current single-worker architecture.
 
-Status labels below distinguish the only currently implemented endpoint from planned endpoints.
+Status labels below mark which endpoints are implemented and which remain planned.
 
 ---
 
@@ -56,10 +56,10 @@ whole family. Logout revokes the family and clears cookies.
 
 ---
 
-## 3. Implemented endpoint
+## 3. Health
 
 ### GET /api/v1/health
-No authentication required.
+No authentication required. The endpoint executes a real `SELECT 1` against Neon and reports the result honestly.
 
 ```json
 {
@@ -67,14 +67,14 @@ No authentication required.
   "version": "0.1.0",
   "environment": "development",
   "database": {
-    "status": "not_configured",
-    "checked": false,
-    "detail": "Supabase URL or service role key is not configured."
+    "status": "healthy",
+    "checked": true,
+    "detail": null
   }
 }
 ```
 
-`[VERIFIED]` This endpoint exists in the current backend. Its database status field will be reworked in Phase 2 to report Neon connectivity honestly (`healthy` / `unhealthy` / `not_configured`). The example above shows the current legacy detail text and is not a claim of live connectivity.
+`database.status` is `healthy`, `unhealthy` or `not_configured`. An unhealthy database returns HTTP `503` with `status: "error"`; a missing configuration reports `not_configured` with `checked: false`. `[VERIFIED]` The health endpoint and real database query are covered by the backend test suite and were exercised against the configured Neon branch.
 
 ---
 
@@ -94,56 +94,136 @@ All student skill endpoints require authentication; the catalogue is public. Mut
 
 Values: proficiency `beginner|intermediate|advanced`; acquisition `academic|self_learning|project|internship|certification|other`. Duplicate `(user_id, skill_id)` returns 409, unknown records 404, invalid input 422. Ownership is enforced in every query; no user id is accepted from the client. Catalogue seeding is a local command (`python seed_skills.py`), not an API operation.
 
-## 5. Planned endpoints (Phases 5–11)
+## 5. Assessments (`[COMPLETED]` — Phase 5)
 
-All are gated by FastAPI verification of the access token; identity is derived from the token.
+The catalogue and skill detail are public. Attempts, answers, submission, results and history require authentication. Mutations require CSRF. A user can have at most one in-progress attempt per skill and difficulty; starting the same combination again resumes it.
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/api/v1/assessments/catalogue` | Skills with at least one available difficulty and active question counts per difficulty. |
+| GET | `/api/v1/assessments/{skill_id}` | Skill detail, description, `questions_per_attempt` and difficulty availability. |
+| POST | `/api/v1/assessments/{skill_id}/start` | Body `{difficulty}`. Creates an attempt (201) or resumes an in-progress one (200). |
+| GET | `/api/v1/assessments/attempts?limit&offset` | Own paginated attempt history (`limit` 1–50, default 10). |
+| GET | `/api/v1/assessments/attempts/{attempt_id}` | Own attempt with the exact served questions and options, plus current selections. |
+| POST | `/api/v1/assessments/attempts/{attempt_id}/answers` | Body `{question_id, selected_option_id}`; insert or change an answer while in progress. |
+| POST | `/api/v1/assessments/attempts/{attempt_id}/submit` | Server-side scoring; returns correct count, percentage and elapsed time. |
+| GET | `/api/v1/assessments/attempts/{attempt_id}/result` | Submitted result with selected/correct options and explanations. |
+
+Behaviour:
+
+- Each attempt contains exactly 3 active questions. A difficulty is available only when it has at least 3 active questions.
+- Answer keys, correctness flags and explanations are never returned before submission.
+- Unanswered questions count as incorrect; `score_percentage` is rounded to 2 decimal places.
+- In-progress answers can be changed. A submitted attempt is immutable: further answer changes and re-submission return `409`.
+- Ownership failures return `404`; a question or option that does not belong to the attempt/question returns `400`; requesting a result before submission or starting an unavailable difficulty returns `409`; invalid difficulty values return `422`.
+- Question bank seeding: `python seed_assessments.py` from `backend/` (idempotent; 72 questions across 8 catalogue skills, 3 difficulties per skill and 3 questions per difficulty). It never overwrites existing questions or attempts.
+
+## 6. Other implemented endpoints
 
 ### Profiles (`[COMPLETED]` — Phase 3)
 - `GET /api/v1/profiles/me` → own profile.
 - `PATCH /api/v1/profiles/me` → `{institution?, department?, education_level?, current_academic_year?, graduation_year?, bio?, location?}`.
 
-### Skills (Phases 3, 5)
-- `GET /api/v1/skills` → catalog.
-- `GET /api/v1/users/me/skills` → own skills with evidence type.
-- `POST /api/v1/users/me/skills`, `DELETE /api/v1/users/me/skills/{skill_id}`.
+## 7. GitHub repository analysis (`[COMPLETED]` - Phase 6)
 
-### GitHub (Phases 4–5)
-- `GET /api/v1/github/auth-url`, `POST /api/v1/github/callback`.
-- `GET /api/v1/github/repositories`, `PATCH /api/v1/github/repositories/{id}/select`.
+Public-repository analysis only. No GitHub OAuth, no private repository access, and no repository code execution. All endpoints require authentication; mutating endpoints require CSRF. Ownership is enforced by `user_id` from the verified session and non-owned records return `404`.
 
-### Assessments (Phase 6)
-- `GET /api/v1/assessments`, `GET /api/v1/assessments/{id}`.
-- `POST /api/v1/assessments/{id}/attempt`.
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/api/v1/github/repositories/analyze` | Body `{repository_url}`. Validates URL, fetches public GitHub metadata/languages/tree/selected manifests/README, stores repository + analysis evidence, returns `AnalysisDetail` (201). |
+| GET | `/api/v1/github/repositories` | List current user's analyzed repositories with latest-analysis summary. |
+| GET | `/api/v1/github/repositories/{repository_id}` | Latest analysis detail for an owned repository. |
+| GET | `/api/v1/github/repositories/{repository_id}/analyses` | Analysis history for an owned repository (newest first). |
+| GET | `/api/v1/github/analyses/{analysis_id}` | One owned analysis detail by analysis id. |
+| DELETE | `/api/v1/github/repositories/{repository_id}` | Delete an owned repository and cascaded analyses/evidence (204). |
 
-### Job descriptions and gap analysis (Phases 7–8)
+Request:
+
+```json
+{ "repository_url": "https://github.com/owner/repository" }
+```
+
+`AnalysisDetail` response (shape):
+
+```json
+{
+  "id": "uuid",
+  "repository": {
+    "id": "uuid",
+    "github_owner": "owner",
+    "repository_name": "repository",
+    "repository_url": "https://github.com/owner/repository",
+    "description": "...",
+    "primary_language": "Python",
+    "default_branch": "main",
+    "visibility": "public",
+    "last_analyzed_at": "2026-...",
+    "analysis_status": "completed",
+    "detected_technologies_count": 3,
+    "updated_at": "2026-..."
+  },
+  "status": "completed",
+  "analyzed_at": "2026-...",
+  "completed_at": "2026-...",
+  "summary": "...",
+  "readme_summary": "...",
+  "languages": [{ "language_name": "Python", "bytes_count": 123, "percentage": 99.5 }],
+  "technologies": [{
+    "technology_name": "React",
+    "skill_id": "uuid-or-null",
+    "skill_name": "React",
+    "detection_source": "dependency",
+    "evidence_description": "react listed in package.json dependencies/devDependencies",
+    "confidence_level": "strong"
+  }],
+  "files": [{ "file_path": "package.json", "file_type": "config", "evidence_category": "dependency" }],
+  "warnings": ["Repository evidence is not proof of individual authorship."]
+}
+```
+
+Behaviour and limits:
+
+- URL is strictly validated: HTTPS only, `github.com` only, no credentials/port/query/fragment, exactly `/owner/repo` (optional trailing slash or `.git` normalized). Any other input is rejected with `400`.
+- GitHub calls use a fixed configured base URL (`https://api.github.com` by default), server-constructed paths only, 10s timeout, redirects disabled, bounded file reads (64KB), bounded tree scan (2000 entries / 500 relevant paths) and bounded manifest fetches (20 files).
+- Only public repositories are analyzed. GitHub 404 is reported as not found/private/unavailable (`404`). GitHub rate limit (`429` or `403` with `x-ratelimit-remaining: 0`) is reported as `429`. Other GitHub access failures are reported as `403`; network/upstream failures as `502`.
+- Analysis is synchronous and stored as a completed record; re-analyzing the same repo (same user + GitHub repo id) reuses the repository row and inserts a new analysis history row.
+- Languages come from GitHub `/languages` bytes (percentages); if unavailable, a fallback counts supported source-file extensions in the inspected tree.
+- Technologies are deterministic evidence from selected files/manifests/workflows only; README text is summarized as untrusted display text and is not used as technology evidence.
+- Confidence: `strong` = explicit manifest/dependency/config/workflow evidence; `moderate` = source-file/language-presence evidence; `limited` = weaker evidence (reserved by schema; current detector emits strong/moderate).
+- Detected technologies are mapped to the existing skills catalogue when names match; mapping does not add skills to a profile and does not change proficiency/assessment scores.
+- Repository evidence is not proof of individual authorship or practical proficiency.
+
+## 8. Planned endpoints (remaining phases)
+
+### Job descriptions and gap analysis (Phases 7-8)
 - `POST /api/v1/job-descriptions`, `GET /api/v1/users/me/job-descriptions`.
-- `POST /api/v1/gap-analysis` → `{id, results: [{skill, classification, explanation}], created_at}`.
+- `POST /api/v1/gap-analysis` -> `{id, results: [{skill, classification, explanation}], created_at}`.
 
-### Roadmaps (Phases 9–10)
+### Roadmaps (Phases 9-10)
 - `GET /api/v1/roadmaps`, `POST /api/v1/roadmaps`.
 - `GET /api/v1/roadmaps/{id}/items`, `PATCH /api/v1/roadmap-items/{id}`.
 
 ### Opportunities and admin (Phase 11)
 - `GET /api/v1/opportunities`.
-- `GET/POST/PUT/DELETE /api/v1/admin/assessments`, `POST /api/v1/admin/opportunities` — admin role checked server-side.
+- `GET/POST/PUT/DELETE /api/v1/admin/assessments`, `POST /api/v1/admin/opportunities` - admin role checked server-side.
 
 ---
 
-## 6. Error Responses
+## 9. Error Responses
 
 | Status | Meaning |
 |---|---|
-| 400 | Validation / business error |
+| 400 | Validation / business error, such as an answer that does not belong to the attempt |
 | 401 | Missing, expired, or invalid session |
-| 403 | Insufficient role (e.g. non-admin) |
+| 403 | Insufficient role (e.g. non-admin), or missing CSRF token |
 | 404 | Not found, or not owned by the authenticated user |
-| 409 | Conflict (duplicate email/skill) |
+| 409 | Conflict (duplicate email/skill, already-submitted attempt, unavailable assessment, result before submission) |
 | 422 | Pydantic request validation failure |
 | 500 | Unexpected server error |
 
 ---
 
-## 7. Approval
+## 10. Approval
 
 This API specification supersedes the previous Supabase-based version. Changes must be documented here.
 

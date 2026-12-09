@@ -6,6 +6,17 @@ from .skill_category import SkillCategory
 from .user import User
 from .user_role import UserRole
 from .user_skill import UserSkill
+from .assessment_question import AssessmentOption, AssessmentQuestion
+from .assessment_attempt import (
+    AssessmentAttempt,
+    AssessmentAttemptAnswer,
+    AssessmentAttemptQuestion,
+)
+from .github_repository import GithubRepository
+from .repository_analysis import RepositoryAnalysis
+from .repository_file import RepositoryFile
+from .repository_language import RepositoryLanguage
+from .repository_technology import RepositoryTechnology
 
 __all__ = [
     "Base",
@@ -16,4 +27,14 @@ __all__ = [
     "User",
     "UserRole",
     "UserSkill",
+    "AssessmentQuestion",
+    "AssessmentOption",
+    "AssessmentAttempt",
+    "AssessmentAttemptQuestion",
+    "AssessmentAttemptAnswer",
+    "GithubRepository",
+    "RepositoryAnalysis",
+    "RepositoryLanguage",
+    "RepositoryTechnology",
+    "RepositoryFile",
 ]

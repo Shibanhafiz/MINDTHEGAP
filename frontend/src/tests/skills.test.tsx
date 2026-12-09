@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Skills } from '../pages/Skills';
 
@@ -36,9 +37,22 @@ function makeSkill(id: string, name: string, proficiency = 'beginner', category 
   };
 }
 
-function setupMock(initial: ReturnType<typeof makeSkill>[] = []) {
+function setupMock(
+  initial: ReturnType<typeof makeSkill>[] = [],
+  assessments: unknown[] = [],
+) {
   let records = [...initial];
   fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+    if (url.includes('/assessments/attempts')) {
+      return Promise.resolve(
+        jsonResponse({
+          items: assessments,
+          total: assessments.length,
+          limit: 50,
+          offset: 0,
+        }),
+      );
+    }
     if (url.includes('/skills/catalogue')) return Promise.resolve(jsonResponse(catalogue));
     if (url.includes('/skills/summary')) {
       return Promise.resolve(
@@ -110,6 +124,38 @@ describe('Skills page', () => {
     render(<Skills />);
 
     expect(await screen.findByText('No skills yet')).toBeDefined();
+  });
+
+  it('shows the latest submitted assessment on a skill card', async () => {
+    setupMock(
+      [makeSkill('u1', 'Python')],
+      [
+        {
+          id: 'assessment-1',
+          skill_id: 's1',
+          skill_name: 'Python',
+          category_name: 'Programming Languages',
+          difficulty: 'intermediate',
+          status: 'submitted',
+          total_questions: 3,
+          correct_answers: 2,
+          score_percentage: 66.67,
+          started_at: '2026-01-01T10:00:00Z',
+          submitted_at: '2026-01-01T10:02:00Z',
+          time_taken_seconds: 120,
+        },
+      ],
+    );
+    render(
+      <MemoryRouter>
+        <Skills />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('Latest assessment')).toBeDefined();
+    expect(screen.getByText('66.67%')).toBeDefined();
+    expect(screen.getByText(/intermediate · 2\/3 correct/)).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Review result' })).toBeDefined();
   });
 
   it('adds a skill through the dialog', async () => {

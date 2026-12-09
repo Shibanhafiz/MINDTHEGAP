@@ -33,9 +33,12 @@ erDiagram
     USERS ||--o{ ROADMAPS : follows
     SKILLS ||--o{ USER_SKILLS : classified_as
     GITHUB_CONNECTIONS ||--o{ REPOSITORIES : contains
-    SKILLS ||--o{ ASSESSMENTS : tests
-    ASSESSMENTS ||--o{ ASSESSMENT_QUESTIONS : contains
-    ASSESSMENTS ||--o{ ASSESSMENT_ATTEMPTS : attempted_as
+    SKILLS ||--o{ ASSESSMENT_QUESTIONS : tests
+    ASSESSMENT_QUESTIONS ||--o{ ASSESSMENT_OPTIONS : has
+    ASSESSMENT_ATTEMPTS ||--o{ ASSESSMENT_ATTEMPT_QUESTIONS : serves
+    ASSESSMENT_QUESTIONS ||--o{ ASSESSMENT_ATTEMPT_QUESTIONS : included_in
+    ASSESSMENT_ATTEMPTS ||--o{ ASSESSMENT_ATTEMPT_ANSWERS : records
+    ASSESSMENT_QUESTIONS ||--o{ ASSESSMENT_ATTEMPT_ANSWERS : answered
     JOB_DESCRIPTIONS ||--o{ GAP_ANALYSES : analysed_as
     GAP_ANALYSES ||--o| ROADMAPS : generates
     ROADMAPS ||--o{ ROADMAP_ITEMS : contains
@@ -108,37 +111,45 @@ erDiagram
 
 `id uuid PK`, `github_connection_id uuid FK→github_connections(id)`, `github_repo_id integer NOT NULL`, `full_name text NOT NULL`, `description text`, `language text`, `stargazers_count integer`, `forks_count integer`, `updated_at_github timestamptz`, `is_selected boolean default false`, `created_at timestamptz`.
 
-### 3.9 assessments
+### 3.9 assessment_questions
 
-`id uuid PK`, `title text NOT NULL`, `description text`, `type text check (mcq, coding)`, `skill_id uuid FK→skills(id)`, `passing_score integer check 0–100`, `created_by uuid FK→users(id)`, `is_active boolean default true`, `created_at timestamptz`.
+`id uuid PK`, `skill_id uuid FK→skills(id) ON DELETE CASCADE`, `question_text text NOT NULL`, `difficulty text NOT NULL check (beginner, intermediate, advanced)`, `explanation text NOT NULL`, `is_active boolean NOT NULL default true`, `created_at / updated_at timestamptz NOT NULL default now()`. Unique `(skill_id, difficulty, question_text)`. Index `(skill_id, difficulty, is_active)`.
 
-### 3.10 assessment_questions
+### 3.10 assessment_options
 
-`id uuid PK`, `assessment_id uuid FK→assessments(id)`, `question_text text NOT NULL`, `question_type text check (mcq, coding)`, `options jsonb`, `correct_answer text`, `test_cases jsonb`, `points integer default 1`, `order_index integer NOT NULL`. Correct answers and test cases are never returned to clients.
+`id uuid PK`, `question_id uuid FK→assessment_questions(id) ON DELETE CASCADE`, `option_text text NOT NULL`, `display_order integer NOT NULL check (>= 1)`, `is_correct boolean NOT NULL default false`. Unique `(question_id, display_order)`. A partial unique index on `(question_id) WHERE is_correct` enforces at most one correct option per question; the seeder guarantees exactly one.
 
 ### 3.11 assessment_attempts
 
-`id uuid PK`, `user_id uuid FK→users(id)`, `assessment_id uuid FK→assessments(id)`, `score integer`, `max_score integer`, `passed boolean`, `answers jsonb`, `completed_at timestamptz default now()`.
+`id uuid PK`, `user_id uuid FK→users(id) ON DELETE CASCADE`, `skill_id uuid FK→skills(id) ON DELETE CASCADE`, `difficulty text NOT NULL check (beginner, intermediate, advanced)`, `total_questions integer NOT NULL check (> 0)`, `correct_answers integer NOT NULL default 0 check (0…total_questions)`, `score_percentage double precision NULL check (0–100)`, `status text NOT NULL check (in_progress, submitted)`, `started_at timestamptz NOT NULL default now()`, `submitted_at timestamptz`, `time_taken_seconds integer NULL check (>= 0)`. A CHECK constraint ties `submitted_at` to `status`. Partial unique index `(user_id, skill_id, difficulty) WHERE status = 'in_progress'` allows at most one active attempt per user/skill/difficulty. Index `(user_id, started_at)`.
 
-### 3.12 job_descriptions
+### 3.12 assessment_attempt_questions
+
+`id uuid PK`, `attempt_id uuid FK→assessment_attempts(id) ON DELETE CASCADE`, `question_id uuid FK→assessment_questions(id) ON DELETE RESTRICT`, `display_order integer NOT NULL check (>= 1)`. Unique `(attempt_id, question_id)` and `(attempt_id, display_order)`. Persists the exact served question set, including questions the user leaves unanswered.
+
+### 3.13 assessment_attempt_answers
+
+`id uuid PK`, `attempt_id uuid FK→assessment_attempts(id) ON DELETE CASCADE`, `question_id uuid FK→assessment_questions(id) ON DELETE RESTRICT`, `selected_option_id uuid FK→assessment_options(id) ON DELETE RESTRICT`, `is_correct boolean NOT NULL default false`, `answered_at timestamptz NOT NULL default now()`. Unique `(attempt_id, question_id)`.
+
+### 3.14 job_descriptions
 
 `id uuid PK`, `user_id uuid FK→users(id)`, `title text`, `company text`, `raw_text text NOT NULL`, `extracted_skills jsonb`, `created_at timestamptz`.
 
-### 3.13 gap_analyses
+### 3.15 gap_analyses
 
 `id uuid PK`, `user_id uuid FK→users(id)`, `job_description_id uuid FK→job_descriptions(id)`, `results jsonb NOT NULL`, `created_at timestamptz`.
 
 Each result: `{ "skill": "...", "classification": "matched|partially_demonstrated|missing|unassessed", "explanation": "..." }`.
 
-### 3.14 roadmaps
+### 3.16 roadmaps
 
 `id uuid PK`, `user_id uuid FK→users(id)`, `gap_analysis_id uuid FK→gap_analyses(id) ON DELETE SET NULL`, `title text NOT NULL`, `description text`, `created_at timestamptz`.
 
-### 3.15 roadmap_items
+### 3.17 roadmap_items
 
 `id uuid PK`, `roadmap_id uuid FK→roadmaps(id) ON DELETE CASCADE`, `milestone text NOT NULL`, `title text NOT NULL`, `description text`, `type text check (exercise, project)`, `order_index integer`, `is_completed boolean default false`, `completed_at timestamptz`.
 
-### 3.16 opportunities
+### 3.18 opportunities
 
 `id uuid PK`, `title text NOT NULL`, `company text NOT NULL`, `description text`, `skills_required jsonb`, `location text`, `application_url text`, `is_active boolean default true`, `created_by uuid FK→users(id)`, `created_at timestamptz`.
 
@@ -146,7 +157,7 @@ Each result: `{ "skill": "...", "classification": "matched|partially_demonstrate
 
 ## 4. Indexes
 
-`users(email)` unique index from constraint; `user_roles(user_id)`; `refresh_tokens(user_id)`; `user_skills(user_id)`, `user_skills(skill_id)`; `github_connections(user_id)`; `repositories(github_connection_id)`; `assessment_attempts(user_id)`, `assessment_attempts(assessment_id)`; `job_descriptions(user_id)`; `gap_analyses(user_id)`; `roadmaps(user_id)`; `roadmap_items(roadmap_id)`.
+`users(email)` unique index from constraint; `user_roles(user_id)`; `refresh_tokens(user_id)`; `user_skills(user_id)`, `user_skills(skill_id)`; `github_connections(user_id)`; `repositories(github_connection_id)`; `assessment_questions(skill_id, difficulty, is_active)`; `assessment_options(question_id)` plus a partial unique index enforcing one correct option per question; `assessment_attempts(user_id, started_at)` plus a partial unique index enforcing one in-progress attempt per `(user_id, skill_id, difficulty)`; unique constraints on attempt question/answer membership; `job_descriptions(user_id)`; `gap_analyses(user_id)`; `roadmaps(user_id)`; `roadmap_items(roadmap_id)`.
 
 ---
 
@@ -161,17 +172,42 @@ Each result: `{ "skill": "...", "classification": "matched|partially_demonstrate
 
 ## 6. Migration Status
 
-`[COMPLETED]` Alembic revisions: `0001_initial_schema` (application-owned schema, 16 tables), `0002_auth_sessions` (Phase 3 session tracking), and `0003_skills_management` (Phase 4). All are applied to the configured Neon branch. The historical `backend/migrations/001_init_schema.sql` remains untouched and Supabase-specific; it must never be applied to Neon.
+`[COMPLETED]` Alembic revisions: `0001_initial_schema` (application-owned schema), `0002_auth_sessions` (Phase 3 session tracking), `0003_skills_management` (Phase 4), and `0004_skill_assessments` (Phase 5). All are applied to the configured Neon branch.
 
-## 10. Phase 4 skills schema
+`0004_skill_assessments` replaced the unused legacy `assessments`, `assessment_questions` and `assessment_attempts` scaffolding from `0001` (verified to contain zero rows before upgrade) with the normalized Phase 5 tables. Its downgrade drops the Phase 5 tables and recreates the empty legacy scaffolding so the schema matches `0003`; any Phase 5 attempts and answers are knowingly discarded by a downgrade and are not restored. The historical `backend/migrations/001_init_schema.sql` remains untouched and Supabase-specific; it must never be applied to Neon.
+
+## 6.4 GitHub repository analysis (Phase 6) (`[COMPLETED - limited]`)
+
+Public GitHub repository analysis only (no OAuth/private repos). Implemented by Alembic migration `0005_github_repositories` (down revision `0004_skill_assessments`).
+
+- **`github_repositories`**: one analyzed public repository per user. Columns: `id` UUID PK, `user_id` FK `users.id` CASCADE, `github_owner`, `repository_name`, `repository_url`, `github_repository_id` int, `default_branch`, `description`, `primary_language`, `stars_count`, `forks_count`, `open_issues_count`, `repository_size`, `visibility` (default `public`), `created_at`, `updated_at`. Unique `(user_id, github_repository_id)`, unique `(user_id, repository_url)`, index on `user_id`.
+- **`repository_analyses`**: append-only history. Columns: `id` UUID PK, `repository_id` FK `github_repositories.id` CASCADE, `status` (`completed`/`failed`), `analysis_version` int default 1, `analyzed_at`, `completed_at`, `error_code`, `summary`, `readme_summary`. Checks: status enum; failed requires `error_code`.
+- **`repository_languages`**: `id`, `analysis_id` FK CASCADE, `language_name`, `bytes_count >= 0`, `percentage` 0-100; unique `(analysis_id, language_name)`.
+- **`repository_technologies`**: `id`, `analysis_id` FK CASCADE, nullable `skill_id` FK `skills.id` SET NULL, `technology_name`, `detection_source`, `evidence_description`, `confidence_level` (`strong|moderate|limited`); unique `(analysis_id, technology_name)`.
+- **`repository_files`**: `id`, `analysis_id` FK CASCADE, `file_path`, `file_type`, `evidence_category`.
+
+Notes: evidence only; no `user_skills`/proficiency mutation. README summary stored as untrusted display text, not technical evidence. Re-analyzing same user+GitHub repo reuses repository row and inserts a new analysis row.
+
+## 7. Phase 3 identity and ownership
+
+`[COMPLETED]` `users` owns application identity with Argon2id `password_hash` (never plaintext). Registration creates `users`, `profiles` (default `student`) and `user_roles` (default `user`) in one transaction. `profiles.role` is the student/job-seeker application role; `user_roles.role` is the authorization role (`user`/`admin`). Both have CHECK constraints and are intentionally distinct. All ownership foreign keys reference `users.id` (UUID). Admin role is never settable by public registration or profile updates. Refresh sessions are stored as SHA-256 hashes with per-family rotation and reuse revocation.
+
+## 8. Phase 4 skills schema
 
 `[COMPLETED]` Revision `0003_skills_management` adds `skill_categories` (unique name), extends `skills` with `normalized_name` (unique), `category_id` (FK, SET NULL) and `description`, and extends `user_skills` with `proficiency_level`, `acquisition_source`, `years_of_experience`, `evidence_url`, `notes`, `updated_at`, plus CHECK constraints and indexes. Ownership stays on `user_skills.user_id -> users.id`; `(user_id, skill_id)` remains unique. Legacy `evidence_type`, `source` and `confidence` columns are retained but nullable for later evidence phases.
 
 `[VERIFIED]` Catalogue seeding uses `backend/seed_skills.py` (idempotent `SELECT`-then-`INSERT`, no updates to existing rows). Current catalogue: 9 categories and 26 skills.
 
-## 9. Phase 3 identity and ownership
+## 9. Phase 5 assessment schema
 
-`[COMPLETED]` `users` owns application identity with Argon2id `password_hash` (never plaintext). Registration creates `users`, `profiles` (default `student`) and `user_roles` (default `user`) in one transaction. `profiles.role` is the student/job-seeker application role; `user_roles.role` is the authorization role (`user`/`admin`). Both have CHECK constraints and are intentionally distinct. All ownership foreign keys reference `users.id` (UUID). Admin role is never settable by public registration or profile updates. Refresh sessions are stored as SHA-256 hashes with per-family rotation and reuse revocation.
+`[COMPLETED]` Revision `0004_skill_assessments` replaces the empty legacy assessment scaffolding with:
+
+- `assessment_questions` and `assessment_options`, keyed to `skills.id`, with difficulty, explanation, active flag, four options per question and a partial unique index allowing at most one correct option.
+- `assessment_attempts`, owned by `users.id`, recording skill, difficulty, fixed question count, correct count, score percentage, status and timestamps. A partial unique index prevents more than one in-progress attempt per user/skill/difficulty.
+- `assessment_attempt_questions`, which stores the exact served question set in display order so unanswered questions remain part of a submitted attempt.
+- `assessment_attempt_answers`, which stores the selected option and the server-computed correctness for each answered question. A submitted attempt's answers are not modified by the API.
+
+`[VERIFIED]` `backend/seed_assessments.py` idempotently seeds 72 questions (8 catalogue skills × 3 difficulties × 3 questions) with 288 options and exactly 72 correct options. Re-running it inserts nothing and never changes existing questions or attempts. Current Neon counts after three runs: 72 questions, 288 options, 72 correct, 0 attempts.
 
 **Prepared by:** Project Team  
 **Date:** Phase 0 — Documentation revision (simplified architecture)
