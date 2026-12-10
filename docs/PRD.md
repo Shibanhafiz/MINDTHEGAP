@@ -85,13 +85,13 @@ Web application (desktop and mobile responsive). Light theme, clean editorial vi
 | GitHub Integration | Submit public GitHub repo URL, retrieve metadata/languages/manifests, detect technologies as evidence. | Completed (Phase 6, public repos only; no OAuth/private repos) |
 | Skill Evidence Dashboard | View repository-detected skill evidence with confidence/source/warnings; assessment evidence remains separate. | Completed for repository evidence (Phase 6) |
 | Practical Assessments | MCQs and programming challenges with test-case evaluation. | MCQ assessments `[COMPLETED]` (Phase 5); coding challenges deferred |
-| Job-Description Analysis | Paste JD, extract skills via NLP, compare against user skills. | Planned (Phases 7–8) |
-| Career Gap Analysis | Classify skills as matched, partially demonstrated, missing, or unassessed. | Planned (Phase 8) |
+| Job-Description Analysis | Paste JD, deterministic catalogue extraction, compare against user skills. | `[COMPLETED]` (Phase 7) |
+| Career Gap Analysis | Classify skills as matched, partial, or missing with evidence from real records. | `[COMPLETED]` (Phase 7) |
 | Learning Roadmaps | Priorities, milestones, exercises, project suggestions, progress tracking. | Planned (Phases 9–10) |
-| Opportunity Management | Admin-managed internship/job listings. | Planned (Phase 11) |
-| Admin Dashboard | Access control, assessment management, opportunity management. | Planned (Phase 11) |
+| Opportunity Management | Admin-managed internship/job listings, publish/archive, reports. | `[COMPLETED]` (Phase 8) |
+| Admin Dashboard | Access control, assessment management, opportunity management. | `[COMPLETED]` (Phase 8) |
 
-`[VERIFIED]` Currently implemented: frontend foundation (Phase 1), Neon/SQLAlchemy/Alembic backend foundation (Phase 2), authentication and profiles (Phase 3), skills management (Phase 4), and MCQ skill assessments (Phase 5). GitHub analysis, NLP, gap analysis, roadmaps, admin and opportunities remain planned.
+`[VERIFIED]` Currently implemented: frontend foundation (Phase 1), Neon/SQLAlchemy/Alembic backend foundation (Phase 2), authentication and profiles (Phase 3), skills management (Phase 4), MCQ skill assessments (Phase 5), GitHub public-repo analysis (Phase 6), deterministic JD analysis and evidence-based gap reporting (Phase 7), and admin dashboard/opportunities/reports (Phase 8). Learning roadmaps and dashboard/progress tracking remain planned.
 
 ---
 
@@ -142,13 +142,17 @@ Web application (desktop and mobile responsive). Light theme, clean editorial vi
 - FR-27: Roadmaps include milestones, practical exercises, and project suggestions.
 - FR-28: Users can track completion of roadmap items.
 
-### 6.7 Admin and Opportunity Management
-- FR-29: Admin can manage access control through trusted server-side logic.
-- FR-30: Admin can create, edit, and delete assessments.
-- FR-31: Admin can create, edit, and delete opportunities (internships/jobs).
-- FR-32: Users can view available opportunities.
-
----
+### 6.7 Admin, opportunities, and reports (`[COMPLETED - Phase 8]`)
+- FR-29: Admin access is enforced by trusted server-side role checks; ordinary users are denied.
+- FR-30: Admin can create/edit/activate/deactivate assessment questions (attempts/results are never modified).
+- FR-31: Admin can create, edit, publish/unpublish, archive and delete opportunities (internships/jobs).
+- FR-32: Authenticated users can browse, search and filter available opportunities.
+- FR-33: Users can submit reports; admins can review and resolve/dismiss them with a note.
+- Admin dashboard with live platform stats.
+- Admin user management (view, disable/reactivate) with safe restrictions.
+- Admin assessment question-bank management (create/update/activate/deactivate; no attempt/result mutation).
+- Opportunities browsing (search/filter/detail) and admin CRUD/publish/archive/delete.
+- User reporting and admin moderation workflow.
 
 ## 7. Non-Functional Requirements
 

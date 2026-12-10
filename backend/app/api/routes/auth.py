@@ -87,7 +87,10 @@ def login(
     if not limiter.check("login", _client_ip(request), 10, 60):
         raise HTTPException(status_code=429, detail="Too many login attempts.")
 
-    user = authenticate_user(session, payload.email, payload.password)
+    try:
+        user = authenticate_user(session, payload.email, payload.password)
+    except InvalidCredentialsError as exc:
+        raise HTTPException(status_code=403, detail=str(exc))
     if user is None:
         raise HTTPException(status_code=401, detail="Invalid email or password.")
 

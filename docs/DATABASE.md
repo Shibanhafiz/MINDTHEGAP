@@ -176,6 +176,29 @@ Evidence kinds stored/rendered: `declared_skill` (self-declared), `assessment` (
 
 ---
 
+### 3.16 opportunities (`[EXTENDED - Phase 8]`, base table created in `0001_initial_schema`)
+
+Existing columns: `id, title, company, description, skills_required(jsonb), location, application_url, is_active, created_by, created_at`.
+Phase 8 migration `0007_phase8_admin_opp_reports` adds: `opportunity_type` (internship/job/entry_level), `experience_level` (entry/junior/mid/senior/any, nullable), `preferred_skills` (jsonb), `application_deadline` (timestamptz), `is_published` (boolean default false), `updated_at` (timestamptz). Indexes on published/deadline/type.
+
+### 3.17 reports (`[COMPLETED - Phase 8]`)
+
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid PK | |
+| reporter_user_id | uuid FK -> users(id) CASCADE | reporter (server-set) |
+| target_type | text | opportunity/user/assessment_question/platform |
+| target_id | uuid NULL | target record id |
+| reason | text | short reason |
+| description | text | details (validated length) |
+| status | text | open/under_review/resolved/dismissed |
+| resolution_note | text NULL | admin note |
+| resolved_by | uuid NULL FK -> users(id) SET NULL | |
+| resolved_at / created_at / updated_at | timestamptz | |
+
+### 3.18 users (Phase 8 addition)
+`users.is_active` boolean default true added by `0007_phase8_admin_opp_reports` (used for admin disable/reactivate; login/refresh/current-user enforce).
+
 ## 4. Indexes
 
 `users(email)` unique index from constraint; `user_roles(user_id)`; `refresh_tokens(user_id)`; `user_skills(user_id)`, `user_skills(skill_id)`; `github_connections(user_id)`; `repositories(github_connection_id)`; `assessment_questions(skill_id, difficulty, is_active)`; `assessment_options(question_id)` plus a partial unique index enforcing one correct option per question; `assessment_attempts(user_id, started_at)` plus a partial unique index enforcing one in-progress attempt per `(user_id, skill_id, difficulty)`; unique constraints on attempt question/answer membership; `job_descriptions(user_id)`; `gap_analyses(user_id)`; `roadmaps(user_id)`; `roadmap_items(roadmap_id)`.

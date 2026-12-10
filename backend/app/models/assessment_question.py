@@ -67,6 +67,8 @@ class AssessmentQuestion(Base):
         back_populates="question"
     )
 
+    skill: Mapped["Skill"] = relationship("Skill")
+
 
 class AssessmentOption(Base):
     __tablename__ = "assessment_options"

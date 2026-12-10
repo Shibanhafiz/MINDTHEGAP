@@ -19,6 +19,8 @@ from .repository_language import RepositoryLanguage
 from .repository_technology import RepositoryTechnology
 from .job_description import JobDescription
 from .gap_analysis import GapAnalysis
+from .opportunity import Opportunity
+from .report import Report
 
 __all__ = [
     "Base",
@@ -41,4 +43,6 @@ __all__ = [
     "RepositoryFile",
     "JobDescription",
     "GapAnalysis",
+    "Opportunity",
+    "Report",
 ]

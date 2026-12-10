@@ -83,6 +83,8 @@ def authenticate_user(session: Session, email: str, password: str) -> User | Non
     user = session.scalar(select(User).where(User.email == email.strip().lower()))
     if not user or not verify_password(user.password_hash, password):
         return None
+    if not user.is_active:
+        raise InvalidCredentialsError("Account is disabled.")
     return user
 
 
@@ -140,6 +142,16 @@ def rotate_session(
         raise SessionReuseError("Refresh token reuse detected; session revoked.")
 
     user_id = record.user_id
+    user = session.get(User, user_id)
+    if user is None or not user.is_active:
+        session.execute(
+            update(RefreshToken)
+            .where(RefreshToken.family_id == record.family_id)
+            .values(revoked_at=now)
+        )
+        session.commit()
+        return None
+
     record.rotated_at = now
     record.revoked_at = now
     session.add(

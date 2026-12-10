@@ -137,6 +137,16 @@ The system covers FastAPI-managed authentication, profiles, skill management, Gi
 
 ---
 
+### 2.8 Admin, Opportunities, and Reports (`[COMPLETED - Phase 8]`)
+| ID | Requirement | Status |
+|---|---|---|
+| SRS-ADM-01 | Admin-only dashboard/stats from real DB records | Completed |
+| SRS-ADM-02 | Admin can list users and disable/reactivate accounts safely | Completed |
+| SRS-ADM-03 | Admin can manage assessment question bank; no result fabrication | Completed |
+| SRS-OPP-01 | Authenticated users browse/search/filter published opportunities | Completed |
+| SRS-OPP-02 | Admin CRUD/publish/archive/delete opportunities; URLs validated | Completed |
+| SRS-REP-01 | Users submit reports; admin reviews/resolves/dismisses | Completed |
+
 ## 3. Non-Functional Requirements
 
 | ID | Category | Requirement |

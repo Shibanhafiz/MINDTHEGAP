@@ -11,7 +11,7 @@
 ![Status](https://img.shields.io/badge/status-under%20development-yellow)
 
 [About](#about-the-project) •
-[Planned Features](#planned-features) •
+[Features](#features) •
 [Technology Stack](#technology-stack) •
 [Architecture](#system-architecture) •
 [Getting Started](#getting-started) •
@@ -26,7 +26,7 @@
 
 Mind the Gap AI is a career-readiness platform designed to help college students and job seekers identify skill gaps, evaluate their technical abilities, and build personalized learning roadmaps based on their career goals. It aims to bridge the gap between what candidates currently know and what employers expect from them.
 
-> **This project is under active development.** Most functionality described below is planned rather than implemented — see [Development Status](#development-status) for exactly what exists today.
+> **This project is under active development.** Implemented modules are marked below; see [Development Status](#development-status) for exactly what exists today.
 
 ## About the Project
 
@@ -43,7 +43,7 @@ Mind the Gap AI addresses this by bringing skill assessment, technical evidence 
 - Generate personalized learning roadmaps.
 - Support students and entry-level job seekers in becoming more career-ready.
 
-## Planned Features
+## Features (implemented vs planned)
 
 > Items below describe the full platform vision. Implemented modules are marked; see [Development Status](#development-status) for current progress.
 
@@ -113,7 +113,7 @@ flowchart TD
     K --> L[(Neon PostgreSQL)]
 ```
 
-> This diagram reflects the intended architecture as designed; several of these modules (Skill Assessment, GitHub Analysis, Job Description Analysis, Career Gap Analysis, NLP Processing, database integration) are not yet implemented — see [Development Status](#development-status).
+> This diagram reflects the intended architecture as designed; planned modules (Learning Roadmaps, Career Readiness Insights) are not yet implemented; assessments, GitHub analysis, JD/gap analysis, admin/opportunities/reports and database integration are implemented — see [Development Status](#development-status).
 
 ## Project Structure
 
@@ -235,7 +235,8 @@ Create the required backend environment file from the project's environment exam
 - [x] GitHub repository analysis (Phase 6)
 - [x] Job description skill extraction (Phase 7, deterministic catalogue-based)
 - [x] Skill gap analysis (Phase 7, evidence-based)
-- [ ] Personalized learning roadmap
+- [x] Admin dashboard / opportunities / reports (Phase 8)
+- [ ] Personalized learning roadmap (Phase 9)
 - [ ] End-to-end testing
 - [ ] Deployment
 
@@ -274,8 +275,8 @@ A license has not yet been selected for this project. All rights are reserved by
 
 ## Limitations
 
-- This README documents a project still in early development — most modules in the architecture diagram and most "Planned Features" are **not yet implemented**; only the checked items in [Development Status](#development-status) currently exist.
-- No API endpoints are documented here because none were described as implemented in the available source material (FastAPI's `/docs` will reflect whatever exists once the backend is running).
-- No data model/ER diagram is included, since the database layer (SQLAlchemy models, Alembic migrations) is explicitly listed as not yet built.
+- This README documents a project still in early development — planned modules such as Learning Roadmaps are **not yet implemented**; only the checked items in [Development Status](#development-status) currently exist.
+- API endpoints are documented in `docs/API.md`; FastAPI's `/docs` reflects the running backend.
+- The database layer is documented in `docs/DATABASE.md` (SQLAlchemy models and Alembic migrations); no ER diagram is included.
 - No screenshots/UI preview were available at generation time.
 - No CI/build configuration was mentioned, so no build badge is included.

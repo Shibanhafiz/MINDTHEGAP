@@ -107,50 +107,39 @@ Work proceeds one phase at a time. Each phase must be verified (tests pass, buil
 - **Depends on:** Phases 3-6.
 - **Done when:** only catalogue skills present in text are extracted; results use real stored evidence; no auto-mutation of skills/assessments; ownership/CSRF enforced. `[COMPLETED]`
 
-### Phase 8 - Personalized learning roadmaps (`[PLANNED]`)
+### Phase 8 - Admin dashboard, opportunities, and reports (`[COMPLETED]`)
+- **Functionality:** admin-only dashboard/stats (live DB counts), user list + disable/reactivate (safe), assessment question-bank create/update/activate-deactivate, opportunities CRUD/publish/archive/delete with search/filter/detail, user reports + admin resolution workflow.
+- **Files:** backend `api/routes/admin.py`, `api/routes/opportunities.py`, `api/routes/reports.py`, services `admin.py`, `opportunities.py`, `reports.py`, schemas/models for opportunity/report/admin, migration `0007_phase8_admin_opp_reports.py`; frontend admin pages, opportunities pages, route guard/nav updates.
+- **Database:** `users.is_active` added; `opportunities` extended; `reports` table added (migration `0007_phase8_admin_opp_reports`).
+- **Security:** server-side admin role enforcement, CSRF on mutations, ownership/IDOR protections, URL/text validation, no password/token exposure, disabled-account login/refresh blocking.
+- **Tests:** backend admin/opportunity/report API tests; full backend suite + frontend tests/lint/build.
+- **Depends on:** Phases 2-7.
+- **Done when:** admin/opportunities/reports work with real data and server-side authorization. `[COMPLETED]`
+
+### Phase 9 - Final testing, deployment and release preparation (`[PLANNED]`)
+- **Functionality:** integration/security review, responsive verification, deployment configuration, final documentation pass.
+- **Files:** tests, README, docs, deploy configuration.
+- **Database:** production migration verification only (no resets).
+- **Tests:** complete frontend and backend suites.
+- **Depends on:** Phases 0-8.
+- **Done when:** release is verified and documented. `[NOT STARTED]`
+
+### Phase 10 - Personalized learning roadmaps (`[PLANNED]`)
 - **Functionality:** priorities, milestones, exercises, projects, completion tracking from gap results.
 - **Files:** `api/routes/roadmaps.py`, `services/roadmap.py`, Roadmap UI.
 - **Database:** roadmaps, roadmap_items.
 - **API:** `/api/v1/roadmaps`, `/api/v1/roadmap-items/{id}`.
 - **Tests:** generation and completion.
-- **Depends on:** Phase 7.
+- **Depends on:** Phase 8.
 - **Done when:** roadmap reflects real gaps. `[NOT STARTED]`
 
-### Phase 9 — Personalized learning roadmaps
-- **Functionality:** priorities, milestones, exercises, projects, completion tracking.
-- **Files:** `api/routes/roadmaps.py`, `services/roadmap.py`, Roadmap UI.
-- **Database:** roadmaps, roadmap_items.
-- **API:** `/api/v1/roadmaps`, `/api/v1/roadmap-items/{id}`.
-- **Tests:** generation and completion.
-- **Depends on:** Phase 8.
-- **Done when:** roadmap reflects real gaps.
-
-### Phase 10 — Dashboard and progress tracking
-- **Functionality:** real stats, recent activity, charts from real data (Recharts).
-- **Files:** Dashboard page, `recharts` dependency.
+### Phase 11 - Dashboard and progress tracking (`[PLANNED]`)
+- **Functionality:** real stats, recent activity, charts built only from real data.
+- **Files:** Dashboard page, charting dependency only if approved.
 - **Database:** read-only aggregates if needed.
-- **API:** optional aggregate endpoints.
 - **Tests:** rendering with real/mocked API data.
-- **Depends on:** Phases 3–9.
-- **Done when:** no fabricated numbers or fake charts.
-
-### Phase 11 — Admin and opportunities
-- **Functionality:** admin role, manage assessments/opportunities, opportunity listing.
-- **Files:** `api/routes/admin.py`, `opportunities.py`, admin UI.
-- **Database:** user_roles, opportunities.
-- **API:** `/api/v1/admin/*`, `/api/v1/opportunities`.
-- **Tests:** admin authorization.
-- **Depends on:** Phase 3.
-- **Done when:** non-admin access denied; admins can manage.
-
-### Phase 12 — Testing, deployment and documentation
-- **Functionality:** integration tests, security review, responsive checks, deployment, final docs.
-- **Files:** tests, README, docs.
-- **Database:** production migration.
-- **API:** final contract verification.
-- **Tests:** full frontend + backend suites.
-- **Depends on:** all previous phases.
-- **Done when:** application runs with clear instructions and no critical bugs.
+- **Depends on:** Phases 3-8.
+- **Done when:** no fabricated numbers or fake charts. `[NOT STARTED]`
 
 ---
 

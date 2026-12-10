@@ -54,6 +54,8 @@ def get_current_user(
     user = session.get(User, parsed_id) if parsed_id else None
     if user is None:
         raise HTTPException(status_code=401, detail="Not authenticated.")
+    if not user.is_active:
+        raise HTTPException(status_code=403, detail="Account is disabled.")
     return user
 
 
@@ -73,3 +75,9 @@ def require_csrf(
         or not verify_csrf_token(cookie, settings.csrf_secret)
     ):
         raise HTTPException(status_code=403, detail="CSRF token missing or invalid.")
+
+def require_admin(current_user: User = Depends(get_current_user)) -> User:
+    role = current_user.role_record.role if current_user.role_record else "user"
+    if role != "admin":
+        raise HTTPException(status_code=403, detail="Administrator access required.")
+    return current_user

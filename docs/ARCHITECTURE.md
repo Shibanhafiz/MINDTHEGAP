@@ -52,6 +52,12 @@ flowchart TB
 
 ### 2.4 Phase 7 gap-analysis flow (`[COMPLETED]`)
 
+### 2.5 Phase 8 admin/opportunities/reports (`[COMPLETED]`)
+- Admin-only routes guarded by server-side role check (`require_admin` + authenticated user). Disabled accounts blocked at auth/current-user.
+- Opportunities: admin CRUD/publish/archive; authenticated public browse/detail for published+active listings; URL/text validation.
+- Reports: authenticated user submission with target validation/duplicate-open guard; admin list/detail/status/resolution note.
+
+
 ```mermaid
 flowchart LR
     UI[Career page] -->|POST /api/v1/gap-analysis/analyze + CSRF| API[gap_analysis route]

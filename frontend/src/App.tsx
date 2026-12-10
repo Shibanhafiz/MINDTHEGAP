@@ -1,7 +1,7 @@
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from './context/AuthProvider';
 import { Layout } from './components/layout/Layout';
-import { AuthRoute, ProtectedRoute } from './components/layout/ProtectedRoute';
+import { AdminRoute, AuthRoute, ProtectedRoute } from './components/layout/ProtectedRoute';
 import { Landing } from './pages/Landing';
 import { Login } from './pages/Login';
 import { Register } from './pages/Register';
@@ -18,6 +18,13 @@ import { AssessmentHistory } from './pages/AssessmentHistory';
 import { Career } from './pages/Career';
 import { CareerAnalysisDetail } from './pages/CareerAnalysisDetail';
 import { Roadmap } from './pages/Roadmap';
+import { Opportunities } from './pages/Opportunities';
+import { OpportunityDetail } from './pages/OpportunityDetail';
+import { AdminDashboard } from './pages/admin/AdminDashboard';
+import { AdminUsers } from './pages/admin/AdminUsers';
+import { AdminQuestions } from './pages/admin/AdminQuestions';
+import { AdminOpportunities } from './pages/admin/AdminOpportunities';
+import { AdminReports } from './pages/admin/AdminReports';
 
 function App() {
   return (
@@ -136,6 +143,62 @@ function App() {
                 <ProtectedRoute>
                   <CareerAnalysisDetail />
                 </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/opportunities"
+              element={
+                <ProtectedRoute>
+                  <Opportunities />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/opportunities/:opportunityId"
+              element={
+                <ProtectedRoute>
+                  <OpportunityDetail />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/admin"
+              element={
+                <AdminRoute>
+                  <AdminDashboard />
+                </AdminRoute>
+              }
+            />
+            <Route
+              path="/admin/users"
+              element={
+                <AdminRoute>
+                  <AdminUsers />
+                </AdminRoute>
+              }
+            />
+            <Route
+              path="/admin/questions"
+              element={
+                <AdminRoute>
+                  <AdminQuestions />
+                </AdminRoute>
+              }
+            />
+            <Route
+              path="/admin/opportunities"
+              element={
+                <AdminRoute>
+                  <AdminOpportunities />
+                </AdminRoute>
+              }
+            />
+            <Route
+              path="/admin/reports"
+              element={
+                <AdminRoute>
+                  <AdminReports />
+                </AdminRoute>
               }
             />
             <Route

@@ -271,17 +271,51 @@ Behaviour and limits:
 - Detected technologies are mapped to the existing skills catalogue when names match; mapping does not add skills to a profile and does not change proficiency/assessment scores.
 - Repository evidence is not proof of individual authorship or practical proficiency.
 
-## 9. Planned endpoints (remaining phases)
+## 9. Admin, opportunities, and reports (`[COMPLETED]` - Phase 8)
+
+All admin endpoints require an authenticated admin role (`user_roles.role == "admin"`) enforced server-side. Mutating endpoints require CSRF. Admins never receive password hashes, tokens, or private credentials.
+
+### Admin
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/api/v1/admin/stats` | Live platform counts (users/active/disabled, skills, submitted assessments, gap analyses, opportunities, published opportunities, open reports). |
+| GET | `/api/v1/admin/users?limit=&offset=&q=` | Paginated user list (safe fields only). |
+| PATCH | `/api/v1/admin/users/{user_id}` | Body `{is_active}`. Disable/reactivate account (cannot disable self; cannot disable last admin). |
+| GET | `/api/v1/admin/assessment-questions?limit=&offset=&skill_id=&difficulty=` | Paginated question-bank list with options. |
+| POST | `/api/v1/admin/assessment-questions` | Create question + options (exactly one correct option). |
+| PATCH | `/api/v1/admin/assessment-questions/{question_id}` | Update question fields; option replacement blocked when answers exist. |
+
+### Opportunities
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/api/v1/opportunities?q=&opportunity_type=&location=&experience_level=&limit=&offset=` | Authenticated browse of published+active opportunities. |
+| GET | `/api/v1/opportunities/{opportunity_id}` | Authenticated detail (published+active only). |
+| GET | `/api/v1/opportunities/admin...` | Admin list/detail including drafts/archived. |
+| POST | `/api/v1/opportunities` | Admin create (validated http/https URL, deadline, skills). |
+| PATCH | `/api/v1/opportunities/{opportunity_id}` | Admin update/publish/unpublish/archive. |
+| DELETE | `/api/v1/opportunities/{opportunity_id}` | Admin delete. |
+
+### Reports
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/api/v1/reports` | Authenticated user creates report (validated target, duplicate-open guard). |
+| GET | `/api/v1/reports/admin?status=&target_type=&limit=&offset=` | Admin report list. |
+| GET | `/api/v1/reports/admin/{report_id}` | Admin report detail. |
+| PATCH | `/api/v1/reports/admin/{report_id}` | Admin status/resolution note update. |
+
+Validation/safety: opportunity URLs must be http/https; report text length-limited; ownership/role enforced server-side; no invented job openings (admin-managed listings; demo content must be labeled).
+
+## 10. Planned endpoints (remaining phases)
 
 ### Roadmaps (Phases 9-10) (`[PLANNED]`)
 - `GET /api/v1/roadmaps`, `POST /api/v1/roadmaps`.
 - `GET /api/v1/roadmaps/{id}/items`, `PATCH /api/v1/roadmap-items/{id}`.
 
-### Opportunities and admin (Phase 11) (`[PLANNED]`)
+### Future admin work beyond Phase 8 (`[PLANNED]`)
 - `GET /api/v1/opportunities`.
-- `GET/POST/PUT/DELETE /api/v1/admin/assessments`, `POST /api/v1/admin/opportunities` - admin role checked server-side.
+- No additional admin endpoints are planned; assessment question management and opportunities are implemented under `/api/v1/admin` and `/api/v1/opportunities`.
 
-Note: Phase 8/9/10/11 endpoints above remain planned. The current Phase 7 implementation already provides JD analysis + gap results under `/api/v1/gap-analysis/*`; future phases may extend this with roadmap generation and richer workflow, but no Phase 8 endpoint is implemented yet.
+Note: Phase 9+ endpoints above remain planned. Phase 7 JD analysis endpoints live under `/api/v1/gap-analysis/*`; Phase 8 admin/opportunities/report endpoints are implemented and documented in section 9.
 
 ---
 

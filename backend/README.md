@@ -126,3 +126,10 @@ foundation. Never claim a test passed unless it was actually run.
 
 **Prepared by:** Project Team  
 **Date:** Phase 5 — Skill Assessments
+
+Phase 8 admin/opportunities/report endpoints:
+- `GET /api/v1/admin/stats`
+- `GET/PATCH /api/v1/admin/users...`
+- `GET/POST/PATCH /api/v1/admin/assessment-questions...`
+- `GET/POST/PATCH/DELETE /api/v1/opportunities...` (public browse + admin manage)
+- `POST /api/v1/reports`, `GET/PATCH /api/v1/reports/admin...`
