@@ -1,7 +1,7 @@
-from datetime import datetime, timezone
 from uuid import UUID
 
 from sqlalchemy import func, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.errors import AppError
@@ -25,6 +25,17 @@ class AdminNotFoundError(AppError):
 
 class AdminConflictError(AppError):
     pass
+
+
+def _is_duplicate_question_error(exc: IntegrityError) -> bool:
+    """Only classify the question uniqueness constraint as a duplicate conflict."""
+    orig = getattr(exc, "orig", None)
+    diag = getattr(orig, "diag", None)
+    detail = getattr(diag, "message_detail", None) or ""
+    text = f"{detail} {getattr(orig, 'args', '')}".lower()
+    return "assessment_questions_skill_difficulty_text_key" in text or (
+        "assessment_questions" in text and "unique" in text
+    )
 
 
 def _normalize_role(user: User) -> str:
@@ -171,6 +182,17 @@ def create_question(session: Session, payload: AssessmentQuestionCreateRequest) 
     if skill is None:
         raise AdminNotFoundError("Skill not found.")
     opts = _validate_options([o.model_dump() for o in payload.options])
+    duplicate = session.scalar(
+        select(AssessmentQuestion.id).where(
+            AssessmentQuestion.skill_id == payload.skill_id,
+            AssessmentQuestion.difficulty == payload.difficulty,
+            AssessmentQuestion.question_text == payload.question_text.strip(),
+        )
+    )
+    if duplicate is not None:
+        raise AdminConflictError(
+            "A question with this text already exists for this skill and difficulty."
+        )
     question = AssessmentQuestion(
         skill_id=payload.skill_id,
         question_text=payload.question_text.strip(),
@@ -187,7 +209,15 @@ def create_question(session: Session, payload: AssessmentQuestionCreateRequest) 
             display_order=o["display_order"],
             is_correct=o["is_correct"],
         ))
-    session.commit()
+    try:
+        session.commit()
+    except IntegrityError as exc:
+        session.rollback()
+        if _is_duplicate_question_error(exc):
+            raise AdminConflictError(
+                "A question with this text already exists for this skill and difficulty."
+            ) from exc
+        raise
     session.refresh(question)
     # reload with relations
     question = session.scalar(
@@ -237,7 +267,29 @@ def update_question(session: Session, question_id: UUID, payload: AssessmentQues
                 is_correct=o["is_correct"],
             ))
 
-    session.commit()
+    with session.no_autoflush:
+        duplicate = session.scalar(
+            select(AssessmentQuestion.id).where(
+                AssessmentQuestion.skill_id == question.skill_id,
+                AssessmentQuestion.difficulty == question.difficulty,
+                AssessmentQuestion.question_text == question.question_text,
+                AssessmentQuestion.id != question.id,
+            )
+        )
+    if duplicate is not None:
+        session.rollback()
+        raise AdminConflictError(
+            "A question with this text already exists for this skill and difficulty."
+        )
+    try:
+        session.commit()
+    except IntegrityError as exc:
+        session.rollback()
+        if _is_duplicate_question_error(exc):
+            raise AdminConflictError(
+                "A question with this text already exists for this skill and difficulty."
+            ) from exc
+        raise
     question = session.scalar(
         select(AssessmentQuestion).options(selectinload(AssessmentQuestion.options), selectinload(AssessmentQuestion.skill)).where(AssessmentQuestion.id == question_id)
     )

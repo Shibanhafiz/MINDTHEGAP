@@ -58,6 +58,18 @@ describe('API client', () => {
     await expect(api.get('/api/v1/auth/me')).rejects.toBeInstanceOf(ApiError);
   });
 
+  it('surfaces a structured validation message instead of the generic 422 detail', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({
+      detail: 'Request validation failed',
+      errors: [{ loc: ['body', 'full_name'], msg: 'Full name must be between 2 and 100 characters.' }],
+    }, 422, false));
+
+    await expect(api.post('/api/v1/auth/register', {})).rejects.toMatchObject({
+      status: 422,
+      message: 'full_name: Full name must be between 2 and 100 characters.',
+    });
+  });
+
   it('refreshes once and retries an eligible request after a 401', async () => {
     fetchMock
       .mockResolvedValueOnce(jsonResponse({ detail: 'Expired' }, 401, false))
@@ -81,6 +93,36 @@ describe('API client', () => {
       message: 'Session expired. Please sign in again.',
     });
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('shares one CSRF bootstrap request across parallel calls', async () => {
+    document.cookie = 'mtg_csrf_token=; max-age=0; path=/';
+    fetchMock.mockImplementation((url: string) => {
+      if (url.includes('/auth/csrf')) {
+        return Promise.resolve(jsonResponse({ csrf_token: 'csrf-123' }));
+      }
+      return Promise.resolve(jsonResponse({ ok: true }));
+    });
+
+    await Promise.all([
+      api.get('/api/v1/skills/summary'),
+      api.get('/api/v1/assessments/attempts'),
+      api.get('/api/v1/gap-analysis'),
+    ]);
+
+    const csrfCalls = fetchMock.mock.calls.filter(([url]) => String(url).includes('/auth/csrf'));
+    expect(csrfCalls.length).toBe(1);
+  });
+
+  it('does not log a user out when refresh fails at the network layer', async () => {
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({ detail: 'Expired' }, 401, false))
+      .mockRejectedValueOnce(new Error('offline'));
+
+    await expect(api.get('/api/v1/profiles/me')).rejects.toMatchObject({
+      status: 0,
+      message: 'Unable to reach the server. Please try again later.',
+    });
   });
 
   it('reports an unavailable backend clearly', async () => {

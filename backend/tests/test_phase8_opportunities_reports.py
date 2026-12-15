@@ -165,3 +165,38 @@ def test_report_submission_rate_limit_and_csrf(db):
         statuses.append(client.post("/api/v1/reports", json=item, headers=_csrf(client)).status_code)
     assert statuses[:10] == [201] * 10
     assert statuses[10] == 429
+
+
+def test_report_update_not_found_and_reopen_clears_resolution(db):
+    admin = _client(); _register(admin, "radmin2@example.test"); _make_admin("radmin2@example.test"); _login(admin, "radmin2@example.test")
+    user = _client(); _register(user, "ruser2@example.test"); _login(user, "ruser2@example.test")
+
+    missing = admin.patch(
+        "/api/v1/reports/00000000-0000-0000-0000-000000000000",
+        json={"status": "resolved", "resolution_note": "x"},
+        headers=_csrf(admin),
+    )
+    assert missing.status_code == 404
+
+    opp = admin.post("/api/v1/opportunities", json=_opp_payload(), headers=_csrf(admin)).json()
+    report = user.post(
+        "/api/v1/reports",
+        json={"target_type": "opportunity", "target_id": opp["id"], "reason": "Broken application link", "description": "The link returns 404."},
+        headers=_csrf(user),
+    ).json()
+    rid = report["id"]
+
+    resolved = admin.patch(f"/api/v1/reports/admin/{rid}", json={"status": "resolved", "resolution_note": "Fixed."}, headers=_csrf(admin))
+    assert resolved.status_code == 200
+    body = resolved.json()
+    assert body["status"] == "resolved"
+    assert body["resolved_by"] is not None
+    assert body["resolved_at"] is not None
+
+    reopened = admin.patch(f"/api/v1/reports/admin/{rid}", json={"status": "open", "resolution_note": None}, headers=_csrf(admin))
+    assert reopened.status_code == 200
+    body = reopened.json()
+    assert body["status"] == "open"
+    assert body["resolution_note"] is None
+    assert body["resolved_by"] is None
+    assert body["resolved_at"] is None

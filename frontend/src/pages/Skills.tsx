@@ -7,7 +7,8 @@ import { Loading } from '../components/ui/Loading';
 import { SkillCard } from '../components/skills/SkillCard';
 import { SkillDialog } from '../components/skills/SkillDialog';
 import { SkillsSummary } from '../components/skills/SkillsSummary';
-import { ApiError, api } from '../lib/api';
+import { api } from '../lib/api';
+import { errorMessage } from '../lib/format';
 import type {
   CatalogueResponse,
   ProficiencyLevel,
@@ -23,7 +24,7 @@ import type {
 } from '../types/assessments';
 
 const selectClass =
-  'block w-full border border-slate-300 rounded-md px-3 py-2 text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500';
+  'block w-full border border-border rounded-md px-3 py-2 text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:border-accent';
 
 const emptySummary: SkillSummary = {
   total: 0,
@@ -32,10 +33,6 @@ const emptySummary: SkillSummary = {
   advanced: 0,
   by_category: {},
 };
-
-function message(error: unknown, fallback: string): string {
-  return error instanceof ApiError ? error.message : fallback;
-}
 
 export const Skills = () => {
   const [catalogue, setCatalogue] = useState<CatalogueResponse | null>(null);
@@ -65,13 +62,13 @@ export const Skills = () => {
     const query = params.toString() ? `?${params.toString()}` : '';
     try {
       const [rows, stats] = await Promise.all([
-        api.get<UserSkill[]>(`/api/v1/skills${query}`),
+        api.get<UserSkill[]>(`/api/v1/skills${query}${query ? '&' : '?'}limit=200`),
         api.get<SkillSummary>('/api/v1/skills/summary'),
       ]);
       setSkills(rows);
       setSummary(stats);
     } catch (err) {
-      setError(message(err, 'Unable to load your skills.'));
+      setError(errorMessage(err, 'Unable to load your skills.'));
     } finally {
       setLoading(false);
     }
@@ -85,7 +82,7 @@ export const Skills = () => {
         if (active) setCatalogue(data);
       })
       .catch((err) => {
-        if (active) setError(message(err, 'Unable to load the skill catalogue.'));
+        if (active) setError(errorMessage(err, 'Unable to load the skill catalogue.'));
       });
     return () => {
       active = false;
@@ -147,7 +144,7 @@ export const Skills = () => {
       setEditing(null);
       await loadSkills();
     } catch (err) {
-      setActionError(message(err, 'Unable to save this skill.'));
+      setActionError(errorMessage(err, 'Unable to save this skill.'));
     } finally {
       setSaving(false);
     }
@@ -160,7 +157,7 @@ export const Skills = () => {
       setSuccess('Skill removed.');
       await loadSkills();
     } catch (err) {
-      setActionError(message(err, 'Unable to delete this skill.'));
+      setActionError(errorMessage(err, 'Unable to delete this skill.'));
     }
   };
 
@@ -174,8 +171,8 @@ export const Skills = () => {
     <div>
       <div className="flex items-center justify-between mb-6 gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">My Skills</h1>
-          <p className="text-sm text-slate-600 mt-1">
+          <h1 className="mtg-page-title">My Skills</h1>
+          <p className="text-sm text-muted mt-1">
             Record the technical skills you have and how you acquired them.
           </p>
         </div>
@@ -185,7 +182,7 @@ export const Skills = () => {
       </div>
 
       {error && (
-        <div className="mb-4 flex items-center justify-between gap-4 bg-red-50 border border-red-100 text-red-800 rounded-md p-4 text-sm">
+        <div role="alert" className="mb-4 flex items-center justify-between gap-4 bg-error-light border border-error/20 text-error rounded-lg p-4 text-sm">
           <span>{error}</span>
           <Button variant="secondary" onClick={() => void loadSkills()}>
             Retry
@@ -193,23 +190,20 @@ export const Skills = () => {
         </div>
       )}
       {success && (
-        <p role="status" className="mb-4 text-sm text-green-700 bg-green-50 border border-green-100 rounded-md p-3">
+        <p role="status" className="mb-4 text-sm text-success bg-success-light border border-success/20 rounded-lg p-3">
           {success}
         </p>
       )}
       {actionError && !dialogOpen && (
-        <p role="alert" className="mb-4 text-sm text-red-700 bg-red-50 border border-red-100 rounded-md p-3">
+        <p role="alert" className="mb-4 text-sm text-error bg-error-light border border-error/20 rounded-lg p-3">
           {actionError}
         </p>
       )}
 
-      {loading ? (
-        <Loading>Loading skills…</Loading>
-      ) : (
-        <>
-          <SkillsSummary summary={summary} />
+      <>
+        <SkillsSummary summary={summary} />
 
-          <Card className="mb-6">
+        <Card className="mb-6">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <Input
                 label="Search skills"
@@ -219,7 +213,7 @@ export const Skills = () => {
                 placeholder="Search by name"
               />
               <div>
-                <label htmlFor="category-filter" className="block text-sm font-medium text-slate-700 mb-1">
+                <label htmlFor="category-filter" className="block text-sm font-medium text-ink-muted mb-1.5">
                   Category
                 </label>
                 <select
@@ -237,7 +231,7 @@ export const Skills = () => {
                 </select>
               </div>
               <div>
-                <label htmlFor="proficiency-filter" className="block text-sm font-medium text-slate-700 mb-1">
+                <label htmlFor="proficiency-filter" className="block text-sm font-medium text-ink-muted mb-1.5">
                   Proficiency
                 </label>
                 <select
@@ -255,9 +249,17 @@ export const Skills = () => {
                 </select>
               </div>
             </div>
-          </Card>
+        </Card>
 
-          {skills.length === 0 ? (
+        {!loading && skills.length >= 200 && (
+          <p role="note" className="mb-4 text-xs text-muted">
+            Showing the first 200 matching skills. Narrow your filters for more specific results.
+          </p>
+        )}
+
+        {loading ? (
+          <Loading>Loading skills…</Loading>
+        ) : skills.length === 0 ? (
             <Card>
               <EmptyState
                 title={summary.total === 0 ? 'No skills yet' : 'No matching skills'}
@@ -292,8 +294,7 @@ export const Skills = () => {
               ))}
             </div>
           )}
-        </>
-      )}
+      </>
 
       {dialogOpen && (
         <SkillDialog

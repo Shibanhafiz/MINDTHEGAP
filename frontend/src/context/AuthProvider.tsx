@@ -60,12 +60,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(
     async (input: LoginInput): Promise<AuthResult> => {
       try {
+        // A successful login is authoritative. A subsequent /me failure is
+        // surfaced through `status`/`error`, not reported as a login failure.
         await api.post('/api/v1/auth/login', input);
-        await refresh();
-        return { ok: true };
       } catch (err) {
         return { ok: false, error: describeError(err) };
       }
+      await refresh();
+      return { ok: true };
     },
     [refresh],
   );

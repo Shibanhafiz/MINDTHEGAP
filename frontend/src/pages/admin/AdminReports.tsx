@@ -1,12 +1,27 @@
 import { useCallback, useEffect, useId, useState } from 'react';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
+import { EmptyState } from '../../components/ui/EmptyState';
 import { Loading } from '../../components/ui/Loading';
 import { ApiError, api } from '../../lib/api';
 import { formatDateTime } from '../../lib/format';
 import type { Report, ReportList } from '../../types/report';
 
 const statuses = ['open', 'under_review', 'resolved', 'dismissed'] as const;
+
+/** Human labels for API enum values (never show raw snake_case to users). */
+const statusLabels: Record<string, string> = {
+  open: 'Open',
+  under_review: 'Under review',
+  resolved: 'Resolved',
+  dismissed: 'Dismissed',
+};
+
+const targetLabels: Record<string, string> = {
+  opportunity: 'Opportunity',
+  assessment: 'Assessment',
+  repository: 'Repository',
+};
 
 export const AdminReports = () => {
   const statusFilterId = useId();
@@ -16,6 +31,7 @@ export const AdminReports = () => {
   const [error, setError] = useState('');
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [announcement, setAnnouncement] = useState('');
 
   const load = useCallback(async (s = '') => {
     setLoading(true); setError('');
@@ -45,10 +61,11 @@ export const AdminReports = () => {
   }, []);
 
   const update = async (report: Report, nextStatus: Report['status']) => {
-    setBusyId(report.id); setError('');
+    setBusyId(report.id); setError(''); setAnnouncement('');
     try {
       const updated = await api.patch<Report>(`/api/v1/reports/admin/${report.id}`, { status: nextStatus, resolution_note: notes[report.id] || null });
       setItems((cur) => cur.map(r => r.id === updated.id ? updated : r));
+      setAnnouncement(`Report marked ${statusLabels[updated.status] ?? updated.status}.`);
     } catch (err) { setError(err instanceof ApiError ? err.message : 'Unable to update report.'); }
     finally { setBusyId(null); }
   };
@@ -56,39 +73,40 @@ export const AdminReports = () => {
   return (
     <div>
       <div className="mb-6">
-        <h1 className="text-2xl font-bold text-slate-900">Reports</h1>
-        <p className="text-sm text-slate-600 mt-1">Review user-submitted reports and record a resolution.</p>
+        <h1 className="text-2xl font-semibold text-ink">Reports</h1>
+        <p className="text-sm text-muted mt-1">Review user-submitted reports and record a resolution.</p>
       </div>
 
       <Card className="mb-4">
+        <p role="status" aria-live="polite" className="sr-only">{announcement}</p>
         <div className="flex gap-3 items-end">
           <div>
-            <label htmlFor={statusFilterId} className="block text-sm font-medium text-slate-700 mb-1.5">Filter by status</label>
-            <select id={statusFilterId} className="border border-slate-300 rounded-md px-3 py-2 bg-white" value={status} onChange={(e) => { setStatus(e.target.value); void load(e.target.value); }}>
+            <label htmlFor={statusFilterId} className="block text-sm font-medium text-ink-muted mb-1.5">Filter by status</label>
+            <select id={statusFilterId} name="status" className="border border-border rounded-lg px-3 py-2 bg-white" value={status} onChange={(e) => { setStatus(e.target.value); void load(e.target.value); }}>
               <option value="">All</option>
-              {statuses.map(s => <option key={s} value={s}>{s}</option>)}
+              {statuses.map(s => <option key={s} value={s}>{statusLabels[s]}</option>)}
             </select>
           </div>
         </div>
       </Card>
 
-      {error && <div className="mb-4 bg-red-50 border border-red-100 text-red-800 rounded-md p-4 text-sm">{error}</div>}
-      {loading ? <Loading>Loading reports...</Loading> : (
+      {error && <div role="alert" className="mb-4 bg-error-light border border-error/20 text-error rounded-lg p-4 text-sm">{error}</div>}
+      {loading ? <Loading>Loading reports…</Loading> : (
         <div className="space-y-3">
           {items.map((r) => (
             <Card key={r.id}>
               <div className="flex flex-wrap gap-2 items-center mb-2">
-                <span className="text-xs px-2 py-0.5 rounded bg-slate-100 text-slate-700">{r.target_type}</span>
-                <span className="text-xs px-2 py-0.5 rounded bg-indigo-50 text-indigo-700">{r.status}</span>
-                <span className="text-xs text-slate-500">{formatDateTime(r.created_at)}</span>
+                <span className="text-xs px-2 py-0.5 rounded bg-surface-tertiary text-ink-muted">{targetLabels[r.target_type] ?? r.target_type}</span>
+                <span className="text-xs px-2 py-0.5 rounded bg-indigo-50 text-accent-hover">{statusLabels[r.status] ?? r.status}</span>
+                <span className="text-xs text-muted">{formatDateTime(r.created_at)}</span>
               </div>
-              <p className="font-medium text-slate-900">{r.reason}</p>
-              <p className="text-sm text-slate-600 mt-1 whitespace-pre-wrap">{r.description}</p>
-              {r.target_id && <p className="text-xs text-slate-500 mt-2">Target ID: {r.target_id}</p>}
-              <p className="text-xs text-slate-500 mt-1">Reporter: {r.reporter_user_id}</p>
+              <p className="font-medium text-ink">{r.reason}</p>
+              <p className="text-sm text-muted mt-1 whitespace-pre-wrap break-words">{r.description}</p>
+              {r.target_id && <p className="text-xs text-muted mt-2">Target ID: {r.target_id}</p>}
+              <p className="text-xs text-muted mt-1">Reporter: {r.reporter_user_id}</p>
               <div className="mt-3">
-                <label htmlFor={`resolution-${r.id}`} className="block text-sm font-medium text-slate-700 mb-1.5">Resolution note</label>
-                <textarea id={`resolution-${r.id}`} className="block w-full border border-slate-300 rounded-md px-3 py-2 text-sm min-h-[70px]" value={notes[r.id] ?? r.resolution_note ?? ''} onChange={(e) => setNotes((cur) => ({ ...cur, [r.id]: e.target.value }))} placeholder="Optional note for the resolution..." />
+                <label htmlFor={`resolution-${r.id}`} className="block text-sm font-medium text-ink-muted mb-1.5">Resolution note</label>
+                <textarea id={`resolution-${r.id}`} name="resolution_note" className="block w-full border border-border rounded-lg px-3 py-2 text-sm min-h-[70px]" value={notes[r.id] ?? r.resolution_note ?? ''} onChange={(e) => setNotes((cur) => ({ ...cur, [r.id]: e.target.value }))} placeholder="Optional note for the resolution…" />
               </div>
               <div className="flex flex-wrap gap-2 mt-3">
                 <Button variant="secondary" disabled={busyId === r.id} onClick={() => void update(r, 'under_review')}>Mark under review</Button>
@@ -98,7 +116,7 @@ export const AdminReports = () => {
               </div>
             </Card>
           ))}
-          {items.length === 0 && <Card><p className="text-sm text-slate-500">No reports found.</p></Card>}
+          {items.length === 0 && <Card><EmptyState title="No reports found" /></Card>}
         </div>
       )}
     </div>

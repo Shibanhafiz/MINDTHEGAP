@@ -2,20 +2,44 @@ import { Link } from 'react-router-dom';
 import { Button } from '../ui/Button';
 import { useAuth } from '../../hooks/useAuth';
 
+const LogoMark = () => (
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <path
+      d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
 export const Header = () => {
   const { status, user, logout } = useAuth();
 
   return (
-    <header className="border-b border-slate-200 bg-white">
-      <div className="flex items-center justify-between px-6 py-4">
-        <Link to="/" className="text-xl font-bold text-slate-900 tracking-tight">
-          Mind the Gap AI
+    <header className="glass-floating mx-4 mt-3 rounded-xl sticky top-3 z-40">
+      <div className="flex items-center justify-between px-6 py-3.5">
+        <Link to="/" className="flex items-center gap-2 text-xl font-semibold text-ink tracking-tight">
+          <LogoMark />
+          <span>Mind the Gap AI</span>
         </Link>
         <div className="flex items-center gap-3">
           {status === 'authenticated' ? (
             <>
-              <span className="hidden sm:inline text-sm text-slate-600">{user?.email}</span>
-              <Button variant="ghost" onClick={() => void logout()}>
+              <Link
+                to="/profile"
+                aria-label={user?.email ? `Your profile (${user.email})` : 'Your profile'}
+                className="flex items-center gap-2 rounded-lg px-2 py-1 hover:bg-surface-secondary transition-colors"
+              >
+                <span className="w-7 h-7 rounded-full bg-accent-light text-accent-hover flex items-center justify-center text-xs font-semibold">
+                  {(user?.full_name || user?.email || 'U').charAt(0).toUpperCase()}
+                </span>
+                <span className="hidden sm:inline text-xs font-medium text-ink-muted">
+                  {user?.email}
+                </span>
+              </Link>
+              <Button variant="ghost" size="sm" className="glass-button" onClick={() => void logout()}>
                 Sign out
               </Button>
             </>
@@ -23,11 +47,11 @@ export const Header = () => {
             <>
               <Link
                 to="/register"
-                className="rounded-md px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50 hover:text-indigo-600 transition-colors"
+                className="rounded-lg px-3 py-1.5 text-xs font-medium text-ink-muted hover:bg-surface-secondary transition-colors"
               >
                 Get started
               </Link>
-              <Button asChild variant="primary">
+              <Button asChild size="sm">
                 <Link to="/login">Sign in</Link>
               </Button>
             </>

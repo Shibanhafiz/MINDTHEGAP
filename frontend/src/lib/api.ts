@@ -30,18 +30,27 @@ function csrfHeaders(): HeadersInit {
   return token ? { 'X-CSRF-Token': token } : {};
 }
 
+let csrfInFlight: Promise<void> | null = null;
+
 async function ensureCsrf(): Promise<void> {
   if (getCsrfToken()) return;
-  try {
-    await fetch(`${API_BASE_URL}/api/v1/auth/csrf`, { credentials: 'include' });
-  } catch {
-    // The actual request will surface a clear connection error.
+  if (!csrfInFlight) {
+    csrfInFlight = (async () => {
+      try {
+        await fetch(`${API_BASE_URL}/api/v1/auth/csrf`, { credentials: 'include' });
+      } catch {
+        // The actual request will surface a clear connection error.
+      }
+    })().finally(() => {
+      csrfInFlight = null;
+    });
   }
+  return csrfInFlight;
 }
 
-let refreshInFlight: Promise<boolean> | null = null;
+let refreshInFlight: Promise<boolean | null> | null = null;
 
-function refreshSession(): Promise<boolean> {
+function refreshSession(): Promise<boolean | null> {
   if (!refreshInFlight) {
     refreshInFlight = (async () => {
       try {
@@ -53,7 +62,8 @@ function refreshSession(): Promise<boolean> {
         });
         return response.ok;
       } catch {
-        return false;
+        // Distinguish a transport failure from a rejected refresh (401).
+        return null;
       }
     })().finally(() => {
       refreshInFlight = null;
@@ -63,9 +73,22 @@ function refreshSession(): Promise<boolean> {
 }
 
 function safeMessage(body: unknown, fallback: string): string {
-  if (body && typeof body === 'object' && 'detail' in body) {
-    const detail = (body as { detail?: unknown }).detail;
-    if (typeof detail === 'string' && detail) return detail;
+  if (!body || typeof body !== 'object') return fallback;
+  const obj = body as { detail?: unknown; errors?: unknown };
+  const errors = Array.isArray(obj.errors) ? obj.errors : [];
+  for (const entry of errors) {
+    if (!entry || typeof entry !== 'object') continue;
+    const err = entry as { loc?: unknown; msg?: unknown };
+    if (typeof err.msg !== 'string' || !err.msg) continue;
+    const loc = Array.isArray(err.loc)
+      ? err.loc.filter((part): part is string => typeof part === 'string' && part !== 'body')
+      : [];
+    const field = loc.join('.');
+    const msg = err.msg.replace(/\s+/g, ' ').slice(0, 200);
+    return field ? `${field}: ${msg}` : msg;
+  }
+  if (typeof obj.detail === 'string' && obj.detail && obj.detail !== 'Request validation failed') {
+    return obj.detail.slice(0, 200);
   }
   return fallback;
 }
@@ -104,7 +127,10 @@ async function request<T>(path: string, init: RequestInit = {}, retry = true): P
     !path.startsWith('/api/v1/auth/register')
   ) {
     const refreshed = await refreshSession();
-    if (refreshed) return request<T>(path, init, false);
+    if (refreshed === true) return request<T>(path, init, false);
+    if (refreshed === null) {
+      throw new ApiError('Unable to reach the server. Please try again later.', 0);
+    }
     throw new ApiError('Session expired. Please sign in again.', 401);
   }
 

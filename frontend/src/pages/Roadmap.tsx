@@ -4,10 +4,10 @@ import { EmptyState } from '../components/ui/EmptyState';
 
 export const Roadmap = () => (
   <div>
-    <h1 className="text-2xl font-bold text-slate-900 mb-6">Learning roadmap</h1>
-    <Card className="max-w-lg">
-      <h3 className="font-bold text-slate-900 mb-4">Your roadmap (coming soon)</h3>
-      <p className="text-sm text-slate-600 mb-6">
+    <h1 className="text-2xl font-semibold text-ink mb-6">Learning roadmap</h1>
+    <Card className="max-w-lg glass-peach" material="glass">
+      <h2 className="font-semibold text-ink mb-4">Your roadmap (coming soon)</h2>
+      <p className="text-sm text-muted mb-6">
         Get personalized learning priorities, milestones, and project
         suggestions based on your career gap analysis.
       </p>

@@ -4,6 +4,9 @@ interface EmptyStateProps extends PropsWithChildren {
   title?: string;
   description?: string;
   action?: React.ReactNode;
+  icon?: React.ReactNode;
+  /** Heading level. Empty states sit directly under the page h1, so h2 by default. */
+  headingLevel?: 'h2' | 'h3';
 }
 
 export const EmptyState = ({
@@ -11,13 +14,21 @@ export const EmptyState = ({
   description,
   action,
   children,
-}: EmptyStateProps) => (
-  <div className="flex flex-col items-center justify-center text-center py-12 px-6">
-    {children}
-    {title && <h3 className="text-lg font-medium text-slate-900 mt-4">{title}</h3>}
-    {description && (
-      <p className="text-sm text-slate-600 mt-2 max-w-xs">{description}</p>
-    )}
-    {action && <div className="mt-6">{action}</div>}
-  </div>
-);
+  icon,
+  headingLevel = 'h2',
+}: EmptyStateProps) => {
+  const Heading = headingLevel;
+  return (
+    <div className="mtg-empty-state">
+      {icon && <div className="mb-4 text-muted">{icon}</div>}
+      {title && <Heading className="text-lg font-semibold text-ink mb-2">{title}</Heading>}
+      {description && (
+        <p className="text-sm text-muted mt-1 max-w-xs">{description}</p>
+      )}
+      {action && <div className="mt-6">{action}</div>}
+      {children}
+    </div>
+  );
+};
+
+EmptyState.displayName = 'EmptyState';

@@ -1,9 +1,9 @@
 import type { AssessmentDifficulty } from '../../types/assessments';
 
 const styles: Record<AssessmentDifficulty, string> = {
-  beginner: 'bg-emerald-100 text-emerald-700',
-  intermediate: 'bg-amber-100 text-amber-700',
-  advanced: 'bg-rose-100 text-rose-700',
+  beginner: 'bg-success-light text-success',
+  intermediate: 'bg-warning-light text-warning',
+  advanced: 'bg-accent-light text-accent-hover',
 };
 
 export const DifficultyBadge = ({ difficulty }: { difficulty: AssessmentDifficulty }) => (

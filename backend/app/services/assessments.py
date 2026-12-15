@@ -96,6 +96,32 @@ def _difficulty_counts(session: Session, skill_id: uuid.UUID) -> dict[str, int]:
     return counts
 
 
+def _difficulty_counts_by_skill(
+    session: Session, skill_ids: list[uuid.UUID]
+) -> dict[uuid.UUID, dict[str, int]]:
+    """One grouped query for the catalogue instead of one query per skill."""
+    if not skill_ids:
+        return {}
+    rows = session.execute(
+        select(
+            AssessmentQuestion.skill_id,
+            AssessmentQuestion.difficulty,
+            func.count(AssessmentQuestion.id),
+        )
+        .where(
+            AssessmentQuestion.skill_id.in_(skill_ids),
+            AssessmentQuestion.is_active.is_(True),
+        )
+        .group_by(AssessmentQuestion.skill_id, AssessmentQuestion.difficulty)
+    ).all()
+    result: dict[uuid.UUID, dict[str, int]] = {}
+    for skill_id, difficulty, count in rows:
+        counts = result.setdefault(skill_id, {d: 0 for d in DIFFICULTIES})
+        if difficulty in counts:
+            counts[difficulty] = count
+    return result
+
+
 def _difficulty_entries(counts: dict[str, int]) -> list[DifficultyAvailability]:
     entries = []
     for difficulty in DIFFICULTIES:
@@ -130,9 +156,10 @@ def get_catalogue(session: Session) -> AssessmentCatalogueResponse:
         .order_by(Skill.name)
     ).all()
 
+    counts_by_skill = _difficulty_counts_by_skill(session, skill_ids)
     summaries: list[AssessmentSkillSummary] = []
     for skill, category_name in skills:
-        counts = _difficulty_counts(session, skill.id)
+        counts = counts_by_skill.get(skill.id, {})
         difficulties = _difficulty_entries(counts)
         if not any(item.available for item in difficulties):
             continue

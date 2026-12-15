@@ -123,6 +123,10 @@ def validate_cors_for_production(settings: Settings) -> None:
         )
 
 
+# Minimum length for shared secrets in production. Never log or echo the value.
+MIN_SECRET_LENGTH = 32
+
+
 def validate_production_security(settings: Settings) -> None:
     if settings.environment == "production":
         if "*" in settings.cors_origin_list:
@@ -131,5 +135,15 @@ def validate_production_security(settings: Settings) -> None:
             )
         if not settings.cookie_secure:
             raise ConfigurationError("COOKIE_SECURE must be true in production.")
+        if not settings.is_database_configured:
+            raise ConfigurationError("DATABASE_URL must be set in production.")
         if not settings.is_jwt_configured or not settings.is_csrf_configured:
             raise ConfigurationError("JWT_SECRET and CSRF_SECRET must be set in production.")
+        if len(settings.jwt_secret) < MIN_SECRET_LENGTH:
+            raise ConfigurationError(
+                f"JWT_SECRET must be at least {MIN_SECRET_LENGTH} characters in production."
+            )
+        if len(settings.csrf_secret) < MIN_SECRET_LENGTH:
+            raise ConfigurationError(
+                f"CSRF_SECRET must be at least {MIN_SECRET_LENGTH} characters in production."
+            )

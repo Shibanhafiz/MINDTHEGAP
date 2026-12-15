@@ -1,6 +1,8 @@
 import { useEffect, useId, useState } from 'react';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
+import { Dialog } from '../../components/ui/Dialog';
+import { EmptyState } from '../../components/ui/EmptyState';
 import { Input } from '../../components/ui/Input';
 import { Loading } from '../../components/ui/Loading';
 import { ApiError, api } from '../../lib/api';
@@ -23,15 +25,24 @@ const empty = { title: '', company: '', description: '', opportunity_type: 'inte
 function toList(v: string): string[] { return v.split(',').map(s => s.trim()).filter(Boolean); }
 function fromList(v: string[] | null): string { return (v || []).join(', '); }
 
+/** Human labels for API enum values (never show raw snake_case to users). */
+const typeLabels: Record<string, string> = {
+  internship: 'Internship',
+  job: 'Job',
+  entry_level: 'Entry level',
+};
+
 export const AdminOpportunities = () => {
   const typeId = useId();
   const experienceId = useId();
   const descriptionId = useId();
   const [items, setItems] = useState<AdminOpportunity[]>([]);
+  const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState('');
+  const [announcement, setAnnouncement] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(empty);
 
@@ -41,6 +52,7 @@ export const AdminOpportunities = () => {
       .then((data) => {
         if (!active) return;
         setItems(data.items.map(withExpiry));
+        setTotal(data.total);
         setError('');
         setLoading(false);
       })
@@ -56,12 +68,18 @@ export const AdminOpportunities = () => {
   const startEdit = (o: Opportunity) => {
     setEditingId(o.id);
     setForm({ title: o.title, company: o.company, description: o.description || '', opportunity_type: o.opportunity_type, experience_level: (o.experience_level || '') as Exp, location: o.location || '', skills_required: fromList(o.skills_required), preferred_skills: fromList(o.preferred_skills), application_url: o.application_url || '', application_deadline: o.application_deadline ? o.application_deadline.slice(0,16) : '', is_published: o.is_published, is_active: o.is_active });
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   };
 
   const submit = async (e: React.FormEvent) => {
-    e.preventDefault(); setFormError('');
-    if (form.title.trim().length < 3 || form.company.trim().length < 2) { setFormError('Title and company are required.'); return; }
+    e.preventDefault(); setFormError(''); setAnnouncement('');
+    if (form.title.trim().length < 3 || form.company.trim().length < 2) {
+      setFormError('Title must be at least 3 characters and company at least 2 characters.');
+      requestAnimationFrame(() => {
+        document.getElementById(form.title.trim().length < 3 ? 'opp-title' : 'opp-company')?.focus();
+      });
+      return;
+    }
     const payload: Record<string, unknown> = {
       title: form.title.trim(), company: form.company.trim(), description: form.description.trim() || null,
       opportunity_type: form.opportunity_type, experience_level: form.experience_level || null,
@@ -77,81 +95,89 @@ export const AdminOpportunities = () => {
         setItems((cur) => cur.map(x => x.id === updated.id ? withExpiry(updated) : x));
       } else {
         const created = await api.post<Opportunity>('/api/v1/opportunities', payload);
-        setItems((cur) => [withExpiry(created), ...cur]);
+        setItems((cur) => [withExpiry(created), ...cur].slice(0, 100));
+        setTotal((cur) => cur + 1);
       }
       reset();
+      setAnnouncement(editingId ? 'Opportunity updated.' : 'Opportunity created.');
     } catch (err) { setFormError(err instanceof ApiError ? err.message : 'Unable to save opportunity.'); }
     finally { setSaving(false); }
   };
 
   const togglePublish = async (o: Opportunity) => {
-    try { const updated = await api.patch<Opportunity>(`/api/v1/opportunities/${o.id}`, { is_published: !o.is_published }); setItems(cur => cur.map(x => x.id===updated.id?withExpiry(updated):x)); }
+    try { const updated = await api.patch<Opportunity>(`/api/v1/opportunities/${o.id}`, { is_published: !o.is_published }); setItems(cur => cur.map(x => x.id===updated.id?withExpiry(updated):x)); setAnnouncement(`${updated.title} is now ${updated.is_published ? 'published' : 'a draft'}.`); }
     catch (err) { setError(err instanceof ApiError ? err.message : 'Unable to update opportunity.'); }
   };
-  const archive = async (o: Opportunity) => {
-    if (!window.confirm(`${o.is_active ? 'Archive' : 'Restore'} "${o.title}"?`)) return;
+  const [pendingConfirm, setPendingConfirm] = useState<{ kind: 'archive' | 'delete'; opp: AdminOpportunity } | null>(null);
+
+  const archiveOpportunity = async (o: Opportunity) => {
     try { const updated = await api.patch<Opportunity>(`/api/v1/opportunities/${o.id}`, { is_active: !o.is_active, is_published: o.is_active ? false : o.is_published }); setItems(cur => cur.map(x => x.id===updated.id?withExpiry(updated):x)); }
     catch (err) { setError(err instanceof ApiError ? err.message : 'Unable to update opportunity.'); }
   };
-  const remove = async (o: Opportunity) => {
-    if (!window.confirm(`Delete "${o.title}" permanently? This cannot be undone.`)) return;
-    try { await api.delete(`/api/v1/opportunities/${o.id}`); setItems(cur => cur.filter(x => x.id !== o.id)); }
+  const removeOpportunity = async (o: Opportunity) => {
+    try { await api.delete(`/api/v1/opportunities/${o.id}`); setItems(cur => cur.filter(x => x.id !== o.id)); setTotal((cur) => Math.max(0, cur - 1)); }
     catch (err) { setError(err instanceof ApiError ? err.message : 'Unable to delete opportunity.'); }
   };
 
   return (
     <div>
       <div className="mb-6">
-        <h1 className="text-2xl font-bold text-slate-900">Manage opportunities</h1>
-        <p className="text-sm text-slate-600 mt-1">Create and manage internships/jobs. Only mark real listings as real; demo content should be clearly labeled in description.</p>
+        <h1 className="text-2xl font-semibold text-ink">Manage opportunities</h1>
+        <p className="text-sm text-muted mt-1">Create and manage internships/jobs. Only mark real listings as real; demo content should be clearly labeled in description.</p>
       </div>
 
       <Card className="mb-6">
-        <h2 className="text-lg font-semibold text-slate-900 mb-4">{editingId ? 'Edit opportunity' : 'Create opportunity'}</h2>
+        <h2 className="text-lg font-semibold text-ink mb-4">{editingId ? 'Edit opportunity' : 'Create opportunity'}</h2>
+        <p role="status" aria-live="polite" className="sr-only">{announcement}</p>
         <form onSubmit={submit} className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
-            <Input label="Title" value={form.title} onChange={(e) => setForm({...form, title: e.target.value})} />
-            <Input label="Company" value={form.company} onChange={(e) => setForm({...form, company: e.target.value})} />
+            <Input id="opp-title" label="Title" name="title" value={form.title} onChange={(e) => setForm({...form, title: e.target.value})} />
+            <Input id="opp-company" label="Company" name="company" value={form.company} onChange={(e) => setForm({...form, company: e.target.value})} />
           </div>
           <div className="grid gap-4 sm:grid-cols-3">
             <div>
-              <label htmlFor={typeId} className="block text-sm font-medium text-slate-700 mb-1.5">Type</label>
-              <select id={typeId} className="block w-full border border-slate-300 rounded-md px-3 py-2 bg-white" value={form.opportunity_type} onChange={(e) => setForm({...form, opportunity_type: e.target.value as OppType})}>
+              <label htmlFor={typeId} className="block text-sm font-medium text-ink-muted mb-1.5">Type</label>
+              <select id={typeId} name="opportunity_type" className="block w-full border border-border rounded-lg px-3 py-2 bg-white" value={form.opportunity_type} onChange={(e) => setForm({...form, opportunity_type: e.target.value as OppType})}>
                 <option value="internship">Internship</option><option value="job">Job</option><option value="entry_level">Entry level</option>
               </select>
             </div>
             <div>
-              <label htmlFor={experienceId} className="block text-sm font-medium text-slate-700 mb-1.5">Experience level</label>
-              <select id={experienceId} className="block w-full border border-slate-300 rounded-md px-3 py-2 bg-white" value={form.experience_level} onChange={(e) => setForm({...form, experience_level: e.target.value as Exp})}>
+              <label htmlFor={experienceId} className="block text-sm font-medium text-ink-muted mb-1.5">Experience level</label>
+              <select id={experienceId} name="experience_level" className="block w-full border border-border rounded-lg px-3 py-2 bg-white" value={form.experience_level} onChange={(e) => setForm({...form, experience_level: e.target.value as Exp})}>
                 <option value="">Not specified</option><option value="entry">Entry</option><option value="junior">Junior</option><option value="mid">Mid</option><option value="senior">Senior</option><option value="any">Any</option>
               </select>
             </div>
-            <Input label="Location" value={form.location} onChange={(e) => setForm({...form, location: e.target.value})} placeholder="e.g. Remote / Colombo" />
+            <Input label="Location" name="location" value={form.location} onChange={(e) => setForm({...form, location: e.target.value})} placeholder="e.g. Remote / Colombo" />
           </div>
           <div>
-            <label htmlFor={descriptionId} className="block text-sm font-medium text-slate-700 mb-1.5">Description</label>
-            <textarea id={descriptionId} className="block w-full border border-slate-300 rounded-md px-3 py-2 min-h-[100px]" value={form.description} onChange={(e) => setForm({...form, description: e.target.value})} />
+            <label htmlFor={descriptionId} className="block text-sm font-medium text-ink-muted mb-1.5">Description</label>
+            <textarea id={descriptionId} name="description" className="block w-full border border-border rounded-lg px-3 py-2 min-h-[100px]" value={form.description} onChange={(e) => setForm({...form, description: e.target.value})} />
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Input label="Required skills (comma-separated)" value={form.skills_required} onChange={(e) => setForm({...form, skills_required: e.target.value})} placeholder="Python, SQL, Git" />
-            <Input label="Preferred skills (comma-separated)" value={form.preferred_skills} onChange={(e) => setForm({...form, preferred_skills: e.target.value})} placeholder="Docker, React" />
+            <Input label="Required skills (comma-separated)" name="skills_required" value={form.skills_required} onChange={(e) => setForm({...form, skills_required: e.target.value})} placeholder="Python, SQL, Git" />
+            <Input label="Preferred skills (comma-separated)" name="preferred_skills" value={form.preferred_skills} onChange={(e) => setForm({...form, preferred_skills: e.target.value})} placeholder="Docker, React" />
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Input label="Application URL (https://...)" value={form.application_url} onChange={(e) => setForm({...form, application_url: e.target.value})} placeholder="https://..." />
-            <Input label="Application deadline" type="datetime-local" value={form.application_deadline} onChange={(e) => setForm({...form, application_deadline: e.target.value})} />
+            <Input label="Application URL (https://…)" name="application_url" type="url" autoComplete="url" value={form.application_url} onChange={(e) => setForm({...form, application_url: e.target.value})} placeholder="https://…" />
+            <Input label="Application deadline" name="application_deadline" type="datetime-local" value={form.application_deadline} onChange={(e) => setForm({...form, application_deadline: e.target.value})} />
           </div>
           <div className="flex gap-6">
-            <label className="flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" checked={form.is_published} onChange={(e) => setForm({...form, is_published: e.target.checked})} /> Published</label>
-            <label className="flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" checked={form.is_active} onChange={(e) => setForm({...form, is_active: e.target.checked})} /> Active (not archived)</label>
+            <label className="flex items-center gap-2 text-sm text-ink-muted"><input type="checkbox" checked={form.is_published} onChange={(e) => setForm({...form, is_published: e.target.checked})} /> Published</label>
+            <label className="flex items-center gap-2 text-sm text-ink-muted"><input type="checkbox" checked={form.is_active} onChange={(e) => setForm({...form, is_active: e.target.checked})} /> Active (not archived)</label>
           </div>
-          {formError && <p role="alert" className="text-sm text-red-700 bg-red-50 border border-red-100 rounded-md p-3">{formError}</p>}
-          <div className="flex gap-2"><Button type="submit" disabled={saving}>{saving ? 'Saving...' : editingId ? 'Update opportunity' : 'Create opportunity'}</Button>{editingId && <Button type="button" variant="secondary" onClick={reset}>Cancel</Button>}</div>
+          {formError && <p role="alert" className="text-sm text-error bg-error-light border border-error/20 rounded-lg p-3">{formError}</p>}
+          <div className="flex gap-2"><Button type="submit" disabled={saving}>{saving ? 'Saving…' : editingId ? 'Update opportunity' : 'Create opportunity'}</Button>{editingId && <Button type="button" variant="secondary" onClick={reset}>Cancel</Button>}</div>
         </form>
       </Card>
 
-      {error && <div className="mb-4 bg-red-50 border border-red-100 text-red-800 rounded-md p-4 text-sm">{error}</div>}
-      {loading ? <Loading>Loading opportunities...</Loading> : (
+      {error && <div role="alert" className="mb-4 bg-error-light border border-error/20 text-error rounded-lg p-4 text-sm">{error}</div>}
+      {loading ? <Loading>Loading opportunities…</Loading> : (
         <div className="space-y-3">
+          {total > items.length && (
+            <p role="note" className="text-xs text-muted mb-4">
+              Showing the first {items.length} of {total} results; more records exist beyond the current limit.
+            </p>
+          )}
           {items.map((o) => {
             const expired = o.isExpired;
             return (
@@ -159,28 +185,55 @@ export const AdminOpportunities = () => {
                 <div className="flex flex-col gap-3 sm:flex-row sm:justify-between">
                   <div>
                     <div className="flex flex-wrap gap-2 items-center mb-1">
-                      <h3 className="font-semibold text-slate-900">{o.title}</h3>
-                      <span className="text-xs px-2 py-0.5 rounded bg-slate-100 text-slate-700">{o.opportunity_type}</span>
-                      {o.is_published ? <span className="text-xs px-2 py-0.5 rounded bg-green-50 text-green-700">Published</span> : <span className="text-xs px-2 py-0.5 rounded bg-amber-50 text-amber-700">Draft</span>}
-                      {!o.is_active && <span className="text-xs px-2 py-0.5 rounded bg-slate-200 text-slate-700">Archived</span>}
-                      {expired && <span className="text-xs px-2 py-0.5 rounded bg-red-50 text-red-700">Deadline passed</span>}
+                      <h3 className="min-w-0 break-words font-semibold text-ink">{o.title}</h3>
+                      <span className="text-xs px-2 py-0.5 rounded bg-surface-tertiary text-ink-muted">{typeLabels[o.opportunity_type] ?? o.opportunity_type}</span>
+                      {o.is_published ? <span className="text-xs px-2 py-0.5 rounded bg-green-50 text-success">Published</span> : <span className="text-xs px-2 py-0.5 rounded bg-amber-50 text-warning">Draft</span>}
+                      {!o.is_active && <span className="text-xs px-2 py-0.5 rounded bg-surface-tertiary text-ink-muted">Archived</span>}
+                      {expired && <span className="text-xs px-2 py-0.5 rounded bg-red-50 text-error">Deadline passed</span>}
                     </div>
-                    <p className="text-sm text-slate-600">{o.company}{o.location ? ` - ${o.location}` : ''}</p>
-                    <p className="text-xs text-slate-500 mt-1">Deadline: {o.application_deadline ? formatDateTime(o.application_deadline) : 'None'}</p>
+                    <p className="text-sm text-muted break-words">{o.company}{o.location ? ` - ${o.location}` : ''}</p>
+                    <p className="text-xs text-muted mt-1">Deadline: {o.application_deadline ? formatDateTime(o.application_deadline) : 'None'}</p>
                   </div>
                   <div className="flex flex-wrap gap-2 shrink-0">
                     <Button variant="secondary" onClick={() => startEdit(o)}>Edit</Button>
                     <Button variant="secondary" onClick={() => void togglePublish(o)}>{o.is_published ? 'Unpublish' : 'Publish'}</Button>
-                    <Button variant="secondary" onClick={() => void archive(o)}>{o.is_active ? 'Archive' : 'Restore'}</Button>
-                    <Button variant="danger" onClick={() => void remove(o)}>Delete</Button>
+                    <Button variant="secondary" onClick={() => setPendingConfirm({ kind: 'archive', opp: o })}>{o.is_active ? 'Archive' : 'Restore'}</Button>
+                    <Button variant="danger" onClick={() => setPendingConfirm({ kind: 'delete', opp: o })}>Delete</Button>
                   </div>
                 </div>
               </Card>
             );
           })}
-          {items.length === 0 && <Card><p className="text-sm text-slate-500">No opportunities yet.</p></Card>}
+          {items.length === 0 && <Card><EmptyState title="No opportunities yet" /></Card>}
         </div>
       )}
+
+      <Dialog
+        open={!!pendingConfirm}
+        onClose={() => setPendingConfirm(null)}
+        title={
+          pendingConfirm?.kind === 'delete'
+            ? 'Delete opportunity permanently?'
+            : pendingConfirm?.opp.is_active ? 'Archive opportunity?' : 'Restore opportunity?'
+        }
+        description={
+          pendingConfirm?.kind === 'delete'
+            ? `Delete “${pendingConfirm?.opp.title}” permanently. This cannot be undone.`
+            : pendingConfirm?.opp.is_active
+              ? `Archive “${pendingConfirm?.opp.title}”? It will no longer appear in public listings.`
+              : `Restore “${pendingConfirm?.opp.title}”?`
+        }
+        confirmLabel={pendingConfirm?.kind === 'delete' ? 'Delete' : pendingConfirm?.opp.is_active ? 'Archive' : 'Restore'}
+        confirmVariant={pendingConfirm?.kind === 'delete' ? 'danger' : 'primary'}
+        onConfirm={() => {
+          const c = pendingConfirm;
+          setPendingConfirm(null);
+          if (!c) return;
+          if (c.kind === 'delete') void removeOpportunity(c.opp); else void archiveOpportunity(c.opp);
+        }}
+      >
+        <p className="text-sm text-muted">Public visibility is updated immediately.</p>
+      </Dialog>
     </div>
   );
 };

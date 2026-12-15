@@ -3,6 +3,7 @@ import { AuthProvider } from './context/AuthProvider';
 import { Layout } from './components/layout/Layout';
 import { AdminRoute, AuthRoute, ProtectedRoute } from './components/layout/ProtectedRoute';
 import { Landing } from './pages/Landing';
+import { NotFound } from './pages/NotFound';
 import { Login } from './pages/Login';
 import { Register } from './pages/Register';
 import { Dashboard } from './pages/Dashboard';
@@ -209,6 +210,7 @@ function App() {
                 </ProtectedRoute>
               }
             />
+            <Route path="*" element={<NotFound />} />
           </Route>
         </Routes>
       </AuthProvider>

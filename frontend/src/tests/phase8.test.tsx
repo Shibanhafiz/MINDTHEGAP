@@ -158,7 +158,6 @@ describe('Phase 8 admin dashboard and users', () => {
   });
 
   it('searches users and disable/reactivate updates the row', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
     const disabled = user('u-2', 'disabled@example.test', false);
     fetchMock
       .mockResolvedValueOnce(jsonResponse({ items: [user('u-1', 'u@example.test'), disabled], total: 2, limit: 20, offset: 0 }))
@@ -174,8 +173,10 @@ describe('Phase 8 admin dashboard and users', () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining('q=disabled%40'), expect.anything()));
 
     fireEvent.click(await screen.findByRole('button', { name: 'Reactivate' }));
+    // Confirmation dialog: confirm the reactivation
+    const reactivateButtons = await screen.findAllByRole('button', { name: 'Reactivate' });
+    fireEvent.click(reactivateButtons[reactivateButtons.length - 1]);
     await waitFor(() => expect(screen.queryByText('Disabled')).toBeNull());
-    vi.restoreAllMocks();
   });
 });
 
@@ -192,7 +193,7 @@ describe('Phase 8 assessment question management', () => {
     fireEvent.change(screen.getByPlaceholderText('Option 1'), { target: { value: 'Number of items' } });
     fireEvent.change(screen.getByPlaceholderText('Option 2'), { target: { value: 'Last index' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create question' }));
-    expect(await screen.findByText('Question text is too short.')).toBeDefined();
+    expect(await screen.findByText('Question text must be at least 5 characters.')).toBeDefined();
     const createCalls = fetchMock.mock.calls.filter((call) => String(call[0]).includes('assessment-questions') && call[1]?.method === 'POST');
     expect(createCalls).toHaveLength(0);
   });
@@ -241,6 +242,24 @@ describe('Phase 8 opportunities', () => {
     expect(screen.getByText('Python, SQL')).toBeDefined();
   });
 
+  it('shows a truncation notice when more opportunities exist than one page returns', async () => {
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ items: [opportunity], total: 3, limit: 20, offset: 0 }),
+    );
+
+    render(
+      <MemoryRouter initialEntries={['/opportunities']}>
+        <Routes>
+          <Route path="/opportunities" element={<Opportunities />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(
+      await screen.findByText(/Showing the first 1 of 3 opportunities/),
+    ).toBeDefined();
+  });
+
   it('creates and publishes an opportunity after validation', async () => {
     fetchMock
       .mockResolvedValueOnce(jsonResponse({ items: [], total: 0, limit: 100, offset: 0 }))
@@ -286,6 +305,6 @@ describe('Phase 8 reports', () => {
     expect(await screen.findByText('The application link returns a 404 page.')).toBeDefined();
     fireEvent.change(screen.getByLabelText('Resolution note'), { target: { value: 'Link updated.' } });
     fireEvent.click(screen.getByRole('button', { name: 'Resolve' }));
-    await waitFor(() => expect(screen.getAllByText('resolved').length).toBeGreaterThan(0));
+    await waitFor(() => expect(screen.getAllByText('Resolved').length).toBeGreaterThan(0));
   });
 });

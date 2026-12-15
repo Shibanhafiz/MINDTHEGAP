@@ -5,15 +5,11 @@ import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import { EmptyState } from '../components/ui/EmptyState';
 import { Loading } from '../components/ui/Loading';
-import { ApiError, api } from '../lib/api';
-import { formatDateTime } from '../lib/format';
+import { api } from '../lib/api';
+import { errorMessage, formatDateTime } from '../lib/format';
 import type { AttemptHistory } from '../types/assessments';
 
 const PAGE_SIZE = 10;
-
-function message(error: unknown, fallback: string): string {
-  return error instanceof ApiError ? error.message : fallback;
-}
 
 export const AssessmentHistory = () => {
   const [data, setData] = useState<AttemptHistory | null>(null);
@@ -30,7 +26,7 @@ export const AssessmentHistory = () => {
       );
       setData(history);
     } catch (err) {
-      setError(message(err, 'Unable to load your attempt history.'));
+      setError(errorMessage(err, 'Unable to load your attempt history.'));
     } finally {
       setLoading(false);
     }
@@ -49,7 +45,7 @@ export const AssessmentHistory = () => {
       })
       .catch((err) => {
         if (!active) return;
-        setError(message(err, 'Unable to load your attempt history.'));
+        setError(errorMessage(err, 'Unable to load your attempt history.'));
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -66,11 +62,11 @@ export const AssessmentHistory = () => {
     <div>
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
         <div>
-          <Link to="/assessments" className="text-sm text-indigo-600 hover:underline">
+          <Link to="/assessments" className="text-sm text-accent hover:underline">
             ← All assessments
           </Link>
-          <h1 className="text-2xl font-bold text-slate-900 mt-2">Attempt history</h1>
-          <p className="text-sm text-slate-600 mt-1">
+          <h1 className="text-2xl font-semibold text-ink mt-2">Attempt history</h1>
+          <p className="text-sm text-muted mt-1">
             Every assessment attempt you have started, newest first.
           </p>
         </div>
@@ -80,7 +76,7 @@ export const AssessmentHistory = () => {
       </div>
 
       {error && (
-        <div className="mb-4 flex items-center justify-between gap-4 bg-red-50 border border-red-100 text-red-800 rounded-md p-4 text-sm">
+        <div role="alert" className="mb-4 flex items-center justify-between gap-4 bg-error-light border border-error/20 text-error rounded-lg p-4 text-sm">
           <span>{error}</span>
           <Button variant="secondary" onClick={() => void load()}>
             Retry
@@ -118,7 +114,7 @@ export const AssessmentHistory = () => {
                       <div className="flex flex-wrap items-center gap-2">
                         <Link
                           to={target}
-                          className="font-medium text-slate-900 hover:text-indigo-600"
+                          className="font-medium text-ink hover:text-accent"
                         >
                           {item.skill_name}
                         </Link>
@@ -126,14 +122,14 @@ export const AssessmentHistory = () => {
                         <span
                           className={`inline-flex items-center px-2.5 py-0.5 rounded text-xs font-medium ${
                             submitted
-                              ? 'bg-green-100 text-green-700'
+                              ? 'bg-green-100 text-success'
                               : 'bg-amber-100 text-amber-700'
                           }`}
                         >
                           {submitted ? 'Submitted' : 'In progress'}
                         </span>
                       </div>
-                      <p className="text-xs text-slate-500 mt-1">
+                      <p className="text-xs text-muted mt-1">
                         {submitted ? 'Submitted' : 'Started'}{' '}
                         {formatDateTime(
                           submitted && item.submitted_at
@@ -145,12 +141,12 @@ export const AssessmentHistory = () => {
                     </div>
                     <div className="flex items-center justify-between sm:justify-end gap-4">
                       <div className="text-right">
-                        <p className="text-sm font-semibold text-slate-900">
+                        <p className="text-sm font-semibold text-ink">
                           {submitted && item.score_percentage != null
                             ? `${item.score_percentage.toFixed(2)}%`
                             : 'Not scored'}
                         </p>
-                        <p className="text-xs text-slate-500">
+                        <p className="text-xs text-muted">
                           {submitted
                             ? `${item.correct_answers}/${item.total_questions} correct`
                             : 'Resume to finish'}
@@ -171,7 +167,7 @@ export const AssessmentHistory = () => {
       )}
 
       {data && data.total > 0 && (
-        <div className="mt-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-sm text-slate-600">
+        <div className="mt-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-sm text-muted">
           <p>
             Page {page} of {totalPages} · {data.total} attempt
             {data.total === 1 ? '' : 's'}

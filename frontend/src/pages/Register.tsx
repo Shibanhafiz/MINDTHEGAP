@@ -1,10 +1,10 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
 import { Card } from '../components/ui/Card';
 import { useAuth } from '../hooks/useAuth';
-import { isEmail, passwordError } from '../lib/validation';
+import { fullNameError, isEmail, passwordError } from '../lib/validation';
 
 export const Register = () => {
   const { register } = useAuth();
@@ -16,13 +16,15 @@ export const Register = () => {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (submitting) return;
 
     const nextErrors: Record<string, string> = {};
-    if (!fullName.trim()) nextErrors.fullName = 'Full name is required.';
+    const nameError = fullNameError(fullName);
+    if (nameError) nextErrors.fullName = nameError;
     if (!email.trim()) nextErrors.email = 'Email is required.';
     else if (!isEmail(email)) nextErrors.email = 'Enter a valid email address.';
     const pwError = passwordError(password);
@@ -32,7 +34,13 @@ export const Register = () => {
     setErrors(nextErrors);
     setError('');
 
-    if (Object.keys(nextErrors).length > 0) return;
+    if (Object.keys(nextErrors).length > 0) {
+      // Move focus to the first invalid field so the error is announced and editable.
+      requestAnimationFrame(() => {
+        formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+      });
+      return;
+    }
 
     setSubmitting(true);
     try {
@@ -55,13 +63,20 @@ export const Register = () => {
   };
 
   return (
-    <Card className="w-full max-w-md mx-auto">
-      <h2 className="text-xl font-bold mb-6">Create account</h2>
-      <form onSubmit={handleSubmit} noValidate>
+    <div className="min-h-screen">
+      <a id="skip-link" href="#main-content">
+        Skip to main content
+      </a>
+      <main id="main-content" tabIndex={-1} className="w-full max-w-md mx-auto">
+    <Card className="w-full">
+      <h1 className="text-xl font-semibold mb-6">Create account</h1>
+      <form ref={formRef} onSubmit={handleSubmit} noValidate>
         <Input
           label="Full name"
+          name="full_name"
           type="text"
           autoComplete="name"
+          maxLength={100}
           value={fullName}
           onChange={(e) => setFullName(e.target.value)}
           error={errors.fullName}
@@ -69,8 +84,10 @@ export const Register = () => {
         />
         <Input
           label="Email"
+          name="email"
           type="email"
           autoComplete="email"
+          spellCheck={false}
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           error={errors.email}
@@ -78,6 +95,7 @@ export const Register = () => {
         />
         <Input
           label="Password"
+          name="password"
           type="password"
           autoComplete="new-password"
           value={password}
@@ -87,6 +105,7 @@ export const Register = () => {
         />
         <Input
           label="Confirm password"
+          name="confirm_password"
           type="password"
           autoComplete="new-password"
           value={confirmPassword}
@@ -95,7 +114,7 @@ export const Register = () => {
           required
         />
         {error && (
-          <p role="alert" className="text-xs text-red-600 mb-4">
+          <p role="alert" className="text-xs text-error mb-4">
             {error}
           </p>
         )}
@@ -103,12 +122,14 @@ export const Register = () => {
           {submitting ? 'Creating account…' : 'Create account'}
         </Button>
       </form>
-      <p className="mt-6 text-sm text-center text-slate-600">
+      <p className="mt-6 text-sm text-center text-muted">
         Already have an account?{' '}
-        <Link to="/login" className="text-indigo-600 hover:underline">
+        <Link to="/login" className="text-accent underline underline-offset-2 hover:text-accent-hover">
           Sign in
         </Link>
       </p>
     </Card>
+      </main>
+    </div>
   );
 };

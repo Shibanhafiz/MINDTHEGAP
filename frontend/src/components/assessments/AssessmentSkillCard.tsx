@@ -8,22 +8,22 @@ export const AssessmentSkillCard = ({ skill }: { skill: AssessmentSkillSummary }
   const available = skill.difficulties.filter((item) => item.available);
 
   return (
-    <Card className="flex flex-col">
+    <Card className="flex flex-col h-full">
       <div>
-        <h3 className="text-lg font-bold text-slate-900">{skill.skill_name}</h3>
-        <p className="text-sm text-slate-600">
+        <h2 className="text-base font-semibold text-ink truncate">{skill.skill_name}</h2>
+        <p className="text-sm text-muted mt-0.5">
           {skill.category_name || 'Uncategorized'}
         </p>
       </div>
 
-      <ul className="mt-4 space-y-2 text-sm">
+      <ul className="mt-4 space-y-2 text-sm flex-1">
         {skill.difficulties.map((item) => (
           <li
             key={item.difficulty}
             className="flex items-center justify-between gap-3"
           >
             <DifficultyBadge difficulty={item.difficulty} />
-            <span className="text-slate-600">
+            <span className="text-muted text-xs">
               {item.available
                 ? 'Available'
                 : `${item.question_count} question${item.question_count === 1 ? '' : 's'} available`}

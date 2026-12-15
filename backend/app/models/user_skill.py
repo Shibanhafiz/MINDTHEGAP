@@ -24,6 +24,14 @@ class UserSkill(Base):
             "years_of_experience is null or years_of_experience >= 0",
             name="user_skills_years_check",
         ),
+        CheckConstraint(
+            "evidence_type in ('repository_detected', 'assessment_verified')",
+            name="user_skills_evidence_type_check",
+        ),
+        CheckConstraint(
+            "confidence is null or (confidence >= 0 and confidence <= 100)",
+            name="user_skills_confidence_check",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)

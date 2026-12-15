@@ -1,15 +1,17 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Card } from '../../components/ui/Card';
-import { Loading } from '../../components/ui/Loading';
+import { PageHeader, SectionHeader } from '../../components/ui/PageHeader';
+import { Skeleton } from '../../components/ui/Skeleton';
+import { Button } from '../../components/ui/Button';
 import { ApiError, api } from '../../lib/api';
 import type { AdminStats } from '../../types/admin';
 
 function Stat({ label, value }: { label: string; value: number }) {
   return (
-    <Card>
-      <p className="text-sm text-slate-500">{label}</p>
-      <p className="mt-2 text-2xl font-bold text-slate-900">{value}</p>
+    <Card className="p-5 glass-lavender" material="glass">
+      <p className="text-sm text-muted">{label}</p>
+      <p className="mt-2 text-2xl font-semibold text-ink tracking-tight tabular-nums">{value}</p>
     </Card>
   );
 }
@@ -34,16 +36,30 @@ export const AdminDashboard = () => {
     void load();
   }, []);
 
-  if (loading) return <Loading>Loading admin dashboard...</Loading>;
+  if (loading) {
+    return (
+      <div>
+        <Skeleton height={40} width="40%" className="mb-4" />
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 mb-8 mt-6">
+          <Skeleton height={100} /><Skeleton height={100} /><Skeleton height={100} />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div>
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold text-slate-900">Administration</h1>
-        <p className="text-sm text-slate-600 mt-1">Platform overview and management tools. All data shown is from live records.</p>
-      </div>
+      <PageHeader
+        eyebrow="Administration"
+        title="Administration"
+        description="Platform overview and management tools. All data shown comes from live records."
+      />
 
-      {error && <div className="mb-4 bg-red-50 border border-red-100 text-red-800 rounded-md p-4 text-sm">{error}</div>}
+      {error && (
+        <div className="mb-4 bg-error-light border border-error/20 text-error rounded-lg p-4 text-sm" role="alert">
+          {error}
+        </div>
+      )}
 
       {stats && (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 mb-8">
@@ -59,26 +75,38 @@ export const AdminDashboard = () => {
         </div>
       )}
 
+      <div className="mb-4">
+        <SectionHeader title="Management" description="Everything you can manage across the platform." />
+      </div>
+
       <div className="grid gap-4 md:grid-cols-2">
-        <Card>
-          <h2 className="font-semibold text-slate-900">User management</h2>
-          <p className="text-sm text-slate-600 mt-1 mb-4">Review accounts and disable/reactivate access when needed.</p>
-          <Link className="text-sm font-medium text-indigo-600 hover:text-indigo-700" to="/admin/users">Manage users</Link>
+        <Card className="p-5" material="glass">
+          <h3 className="font-semibold text-ink">User management</h3>
+          <p className="text-sm text-muted mt-1 mb-4">Review accounts and disable/reactivate access when needed.</p>
+          <Button asChild variant="secondary" size="sm">
+            <Link to="/admin/users">Manage users</Link>
+          </Button>
         </Card>
-        <Card>
-          <h2 className="font-semibold text-slate-900">Assessment question bank</h2>
-          <p className="text-sm text-slate-600 mt-1 mb-4">Create and maintain assessment questions and options.</p>
-          <Link className="text-sm font-medium text-indigo-600 hover:text-indigo-700" to="/admin/questions">Manage questions</Link>
+        <Card className="p-5" material="glass">
+          <h3 className="font-semibold text-ink">Assessment question bank</h3>
+          <p className="text-sm text-muted mt-1 mb-4">Create and maintain assessment questions and options.</p>
+          <Button asChild variant="secondary" size="sm">
+            <Link to="/admin/questions">Manage questions</Link>
+          </Button>
         </Card>
-        <Card>
-          <h2 className="font-semibold text-slate-900">Opportunities</h2>
-          <p className="text-sm text-slate-600 mt-1 mb-4">Publish internships/jobs and keep listings accurate.</p>
-          <Link className="text-sm font-medium text-indigo-600 hover:text-indigo-700" to="/admin/opportunities">Manage opportunities</Link>
+        <Card className="p-5" material="glass">
+          <h3 className="font-semibold text-ink">Opportunities</h3>
+          <p className="text-sm text-muted mt-1 mb-4">Publish internships/jobs and keep listings accurate.</p>
+          <Button asChild variant="secondary" size="sm">
+            <Link to="/admin/opportunities">Manage opportunities</Link>
+          </Button>
         </Card>
-        <Card>
-          <h2 className="font-semibold text-slate-900">Reports</h2>
-          <p className="text-sm text-slate-600 mt-1 mb-4">Review user-submitted reports and resolve issues.</p>
-          <Link className="text-sm font-medium text-indigo-600 hover:text-indigo-700" to="/admin/reports">Review reports</Link>
+        <Card className="p-5" material="glass">
+          <h3 className="font-semibold text-ink">Reports</h3>
+          <p className="text-sm text-muted mt-1 mb-4">Review user-submitted reports and resolve issues.</p>
+          <Button asChild variant="secondary" size="sm">
+            <Link to="/admin/reports">Review reports</Link>
+          </Button>
         </Card>
       </div>
     </div>

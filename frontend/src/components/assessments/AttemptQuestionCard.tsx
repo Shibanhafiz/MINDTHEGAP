@@ -20,15 +20,15 @@ export function AttemptQuestionCard({
   onSelect,
 }: AttemptQuestionCardProps) {
   return (
-    <fieldset className="bg-white border border-slate-200 rounded-md p-6 shadow-sm">
+    <fieldset className="mtg-card">
       <legend className="sr-only">Question {index}</legend>
       <div className="flex items-start justify-between gap-4 mb-4">
-        <p className="font-medium text-slate-900">
-          <span className="text-indigo-600 mr-2">Question {index}</span>
+        <p className="font-medium text-ink">
+          <span className="text-accent mr-2">Question {index}</span>
           {question.question_text}
         </p>
         <span
-          className="shrink-0 text-xs text-slate-500"
+          className="shrink-0 text-xs text-muted"
           aria-live="polite"
         >
           {saving ? 'Saving…' : saved ? 'Saved' : ''}
@@ -41,10 +41,10 @@ export function AttemptQuestionCard({
           return (
             <label
               key={option.id}
-              className={`flex items-start gap-3 rounded-md border p-3 text-sm cursor-pointer transition-colors ${
+              className={`flex items-start gap-3 rounded-lg border p-3 text-sm cursor-pointer transition-colors ${
                 checked
-                  ? 'border-indigo-300 bg-indigo-50'
-                  : 'border-slate-200 hover:bg-slate-50'
+                  ? 'border-accent bg-accent-light'
+                  : 'border-border hover:bg-surface-secondary'
               } ${disabled ? 'opacity-70 cursor-not-allowed' : ''}`}
             >
               <input
@@ -54,9 +54,9 @@ export function AttemptQuestionCard({
                 checked={checked}
                 disabled={disabled}
                 onChange={() => onSelect(question.id, option.id)}
-                className="mt-0.5 h-4 w-4 text-indigo-600 border-slate-300 focus:ring-indigo-500"
+                className="mt-0.5 h-4 w-4 text-accent border-border focus:ring-accent"
               />
-              <span className="text-slate-800">{option.option_text}</span>
+              <span className="text-ink">{option.option_text}</span>
             </label>
           );
         })}

@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../hooks/useAuth';
 import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
-import { Input } from '../components/ui/Input';
+import { Input, Textarea } from '../components/ui/Input';
 import { Loading } from '../components/ui/Loading';
+import { PageHeader } from '../components/ui/PageHeader';
 import { ApiError, api } from '../lib/api';
 
 interface ProfileData {
@@ -65,6 +66,8 @@ export const Profile = () => {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const [yearError, setYearError] = useState('');
+  const formRef = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
     let active = true;
@@ -98,14 +101,21 @@ export const Profile = () => {
     event.preventDefault();
     setError('');
     setSuccess('');
+    setYearError('');
 
     const year = form.graduation_year.trim();
     if (year && !/^\d{4}$/.test(year)) {
-      setError('Graduation year must be a four-digit number.');
+      setYearError('Graduation year must be a four-digit number.');
+      requestAnimationFrame(() => {
+        formRef.current?.querySelector<HTMLElement>('[name="graduation_year"]')?.focus();
+      });
       return;
     }
     if (year && (Number(year) < 1900 || Number(year) > 2100)) {
-      setError('Graduation year must be between 1900 and 2100.');
+      setYearError('Graduation year must be between 1900 and 2100.');
+      requestAnimationFrame(() => {
+        formRef.current?.querySelector<HTMLElement>('[name="graduation_year"]')?.focus();
+      });
       return;
     }
 
@@ -131,42 +141,56 @@ export const Profile = () => {
 
   return (
     <div>
-      <h1 className="text-2xl font-bold text-slate-900 mb-6">Profile</h1>
-      <Card className="max-w-2xl">
-        <div className="flex items-center gap-4 mb-6">
-          <div className="w-12 h-12 rounded-full bg-indigo-100 flex items-center justify-center text-indigo-600 font-bold">
+      <PageHeader
+        eyebrow="Profile"
+        title="Profile"
+        description="Manage your account details, academic background, and career interests."
+      />
+      <Card className="max-w-2xl glass-lavender" material="glass">
+        <div className="flex items-center gap-4 mb-6 pb-6 border-b border-border">
+          <div className="w-12 h-12 rounded-full bg-accent-light flex items-center justify-center text-accent-hover font-semibold">
             {(profile?.full_name || user?.email || 'U').charAt(0).toUpperCase()}
           </div>
           <div>
-            <h2 className="font-bold text-slate-900">
+            <h2 className="font-semibold text-ink">
               {profile?.full_name || user?.full_name || user?.email || 'User'}
             </h2>
-            <p className="text-sm text-slate-600">{profile?.email || user?.email || ''}</p>
+            <p className="text-sm text-muted">{profile?.email || user?.email || ''}</p>
           </div>
         </div>
 
         {error && (
-          <p role="alert" className="text-sm text-red-700 bg-red-50 border border-red-100 rounded-md p-3 mb-4">
+          <p role="alert" className="text-sm text-error bg-error-light border border-error/20 rounded-lg p-3 mb-4">
             {error}
           </p>
         )}
         {success && (
-          <p role="status" className="text-sm text-green-700 bg-green-50 border border-green-100 rounded-md p-3 mb-4">
+          <p role="status" className="text-sm text-success bg-success-light border border-success/20 rounded-lg p-3 mb-4">
             {success}
           </p>
         )}
 
-        <form onSubmit={handleSubmit} noValidate>
+        <form ref={formRef} onSubmit={handleSubmit} noValidate>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6">
-            <Input label="College / institution" value={form.institution} onChange={(e) => update('institution', e.target.value)} />
-            <Input label="Degree / program" value={form.education_level} onChange={(e) => update('education_level', e.target.value)} />
-            <Input label="Branch / specialization" value={form.department} onChange={(e) => update('department', e.target.value)} />
-            <Input label="Current academic year" value={form.current_academic_year} onChange={(e) => update('current_academic_year', e.target.value)} />
-            <Input label="Graduation year" value={form.graduation_year} onChange={(e) => update('graduation_year', e.target.value)} inputMode="numeric" />
-            <Input label="Location" value={form.location} onChange={(e) => update('location', e.target.value)} />
+            <Input label="College / institution" name="institution" value={form.institution} onChange={(e) => update('institution', e.target.value)} />
+            <Input label="Degree / program" name="education_level" value={form.education_level} onChange={(e) => update('education_level', e.target.value)} />
+            <Input label="Branch / specialization" name="department" value={form.department} onChange={(e) => update('department', e.target.value)} />
+            <Input label="Current academic year" name="current_academic_year" value={form.current_academic_year} onChange={(e) => update('current_academic_year', e.target.value)} />
+            <Input
+              label="Graduation year"
+              name="graduation_year"
+              value={form.graduation_year}
+              onChange={(e) => {
+                update('graduation_year', e.target.value);
+                setYearError('');
+              }}
+              error={yearError || undefined}
+              inputMode="numeric"
+            />
+            <Input label="Location" name="location" value={form.location} onChange={(e) => update('location', e.target.value)} />
           </div>
-          <Input label="Career interests" value={form.career_interests} onChange={(e) => update('career_interests', e.target.value)} placeholder="e.g. backend development, data analysis" />
-          <Input label="Short professional introduction" value={form.bio} onChange={(e) => update('bio', e.target.value)} placeholder="Tell us about your goals" />
+          <Input label="Career interests" name="career_interests" value={form.career_interests} onChange={(e) => update('career_interests', e.target.value)} placeholder="e.g. backend development, data analysis" />
+          <Textarea label="Short professional introduction" name="bio" value={form.bio} onChange={(e) => update('bio', e.target.value)} placeholder="Tell us about your goals" rows={4} />
           <Button type="submit" variant="primary" disabled={saving} className="w-full mt-2">
             {saving ? 'Saving…' : 'Save changes'}
           </Button>

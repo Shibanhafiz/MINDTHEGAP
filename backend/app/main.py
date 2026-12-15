@@ -1,3 +1,4 @@
+import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request, status
@@ -16,6 +17,12 @@ from app.core.config import (
 from app.core.errors import AppError, ConfigurationError
 from app.core.security import generate_csrf_token
 from app.database.connection import dispose_engine
+
+logger = logging.getLogger("mindthegap")
+
+# Reject oversized request bodies early. Content-Length is checked when present;
+# framework-level body caps at a reverse proxy are still recommended in production.
+MAX_REQUEST_BODY_BYTES = 1_048_576  # 1 MiB
 
 
 @asynccontextmanager
@@ -48,6 +55,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
         allow_headers=["Authorization", "Content-Type", "X-CSRF-Token"],
     )
+
+    @app.middleware("http")
+    async def request_size_middleware(request: Request, call_next):
+        content_length = request.headers.get("content-length")
+        if content_length:
+            try:
+                declared_size = int(content_length)
+            except ValueError:
+                declared_size = 0
+            if declared_size > MAX_REQUEST_BODY_BYTES:
+                return JSONResponse(
+                    status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                    content={"detail": "Request body too large."},
+                )
+        return await call_next(request)
 
     @app.middleware("http")
     async def csrf_cookie_middleware(request: Request, call_next):
@@ -111,6 +133,14 @@ def register_exception_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(Exception)
     async def unhandled_exception_handler(request: Request, exc: Exception):
+        # Log only the method, path and exception type. Never log request bodies,
+        # cookies, tokens, or exception messages (which may contain user data).
+        logger.error(
+            "Unhandled error on %s %s (%s)",
+            request.method,
+            request.url.path,
+            type(exc).__name__,
+        )
         return JSONResponse(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             content={"detail": "Internal server error"},

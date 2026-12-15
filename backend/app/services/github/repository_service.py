@@ -466,13 +466,66 @@ def get_repository_summary(session: Session, user_id, repository_id: str) -> Rep
     )
 
 
-def list_repositories(session: Session, user_id) -> list[RepositorySummary]:
+def list_repositories(
+    session: Session, user_id, *, limit: int = 100, offset: int = 0
+) -> list[RepositorySummary]:
     repos = session.scalars(
         select(GithubRepository)
         .where(GithubRepository.user_id == user_id)
         .order_by(GithubRepository.updated_at.desc())
+        .limit(limit)
+        .offset(offset)
     ).all()
-    return [get_repository_summary(session, user_id, str(repo.id)) for repo in repos]
+    if not repos:
+        return []
+
+    repo_ids = [repo.id for repo in repos]
+    latest: dict = {}
+    for repository_id, analysis in session.execute(
+        select(RepositoryAnalysis.repository_id, RepositoryAnalysis)
+        .where(RepositoryAnalysis.repository_id.in_(repo_ids))
+        .order_by(RepositoryAnalysis.analyzed_at.desc())
+    ).all():
+        latest.setdefault(repository_id, analysis)
+
+    tech_counts: dict = {}
+    analysis_ids = [analysis.id for analysis in latest.values()]
+    if analysis_ids:
+        tech_counts = dict(
+            session.execute(
+                select(
+                    RepositoryTechnology.analysis_id,
+                    func.count(RepositoryTechnology.id),
+                )
+                .where(RepositoryTechnology.analysis_id.in_(analysis_ids))
+                .group_by(RepositoryTechnology.analysis_id)
+            ).all()
+        )
+
+    summaries = []
+    for repo in repos:
+        analysis = latest.get(repo.id)
+        summaries.append(
+            RepositorySummary(
+                id=str(repo.id),
+                github_owner=repo.github_owner,
+                repository_name=repo.repository_name,
+                repository_url=repo.repository_url,
+                description=repo.description,
+                primary_language=repo.primary_language,
+                stars_count=repo.stars_count,
+                forks_count=repo.forks_count,
+                open_issues_count=repo.open_issues_count,
+                repository_size=repo.repository_size,
+                default_branch=repo.default_branch,
+                visibility=repo.visibility,
+                last_analyzed_at=analysis.analyzed_at if analysis else None,
+                analysis_status=analysis.status if analysis else None,
+                detected_technologies_count=int(tech_counts.get(analysis.id, 0)) if analysis else 0,
+                updated_at=repo.updated_at,
+            )
+        )
+    return summaries
 
 
 def get_analysis_detail(session: Session, user_id, analysis_id: str) -> AnalysisDetail:

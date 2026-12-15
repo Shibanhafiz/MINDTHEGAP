@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -71,6 +72,41 @@ describe('AuthProvider initialization', () => {
 
     await waitFor(() => expect(screen.getByTestId('status').textContent).toBe('error'));
     expect(screen.getByTestId('error').textContent).toContain('Unable to reach the server');
+  });
+
+  it('treats login as successful when /me fails after a successful login', async () => {
+    fetchMock.mockImplementation((url: string) => {
+      if (url.includes('/auth/login')) return Promise.resolve(jsonResponse({ ok: true }));
+      if (url.includes('/auth/csrf')) return Promise.resolve(jsonResponse({ csrf_token: 'x' }));
+      return Promise.resolve(jsonResponse({ detail: 'Server error' }, 500, false));
+    });
+
+    function LoginProbe() {
+      const { login } = useAuth();
+      const [result, setResult] = useState('');
+      return (
+        <div>
+          <button
+            onClick={async () => {
+              const r = await login({ email: 'a@example.com', password: 'Password1' });
+              setResult(r.ok ? 'ok' : 'failed');
+            }}
+          >
+            go
+          </button>
+          <span data-testid="result">{result}</span>
+        </div>
+      );
+    }
+
+    render(
+      <MemoryRouter>
+        <AuthProvider><LoginProbe /></AuthProvider>
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /go/i }));
+    await waitFor(() => expect(screen.getByTestId('result').textContent).toBe('ok'));
   });
 
   it('logs out and returns to the unauthenticated state', async () => {

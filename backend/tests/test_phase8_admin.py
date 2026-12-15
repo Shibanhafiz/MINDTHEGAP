@@ -100,6 +100,32 @@ def test_admin_can_disable_and_reactivate_user(db):
     assert login2.status_code == 200
 
 
+def test_duplicate_question_returns_409_not_500(db):
+    skill_id = _seed_skill()
+    admin = _client()
+    _register(admin, "dupq@example.test")
+    _make_admin("dupq@example.test")
+    _login(admin, "dupq@example.test")
+
+    payload = {
+        "skill_id": str(skill_id),
+        "question_text": "Duplicate question text?",
+        "difficulty": "beginner",
+        "explanation": "An explanation.",
+        "is_active": True,
+        "options": [
+            {"option_text": "Yes", "display_order": 1, "is_correct": True},
+            {"option_text": "No", "display_order": 2, "is_correct": False},
+        ],
+    }
+    first = admin.post("/api/v1/admin/assessment-questions", json=payload, headers=_csrf(admin))
+    assert first.status_code == 201
+
+    duplicate = admin.post("/api/v1/admin/assessment-questions", json=payload, headers=_csrf(admin))
+    assert duplicate.status_code == 409
+    assert "already exists" in duplicate.json()["detail"]
+
+
 def test_admin_question_crud_and_activation(db):
     skill_id = _seed_skill()
     admin = _client(); _register(admin, "adminq@example.test"); _make_admin("adminq@example.test"); _login(admin, "adminq@example.test")

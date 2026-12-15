@@ -17,8 +17,8 @@ export const ProtectedRoute = ({ children }: { children?: ReactNode }) => {
     return (
       <div className="max-w-md mx-auto mt-12">
         <Card>
-          <h2 className="text-lg font-bold text-slate-900 mb-2">Unable to verify session</h2>
-          <p className="text-sm text-slate-600 mb-4">
+          <h1 className="text-lg font-bold text-ink mb-2">Unable to verify session</h1>
+          <p className="text-sm text-muted mb-4">
             {error ?? 'The server could not be reached.'}
           </p>
           <Button variant="secondary" onClick={() => void refresh()}>
@@ -59,14 +59,14 @@ export const AdminRoute = ({ children }: { children?: ReactNode }) => {
   const location = useLocation();
 
   if (status === 'loading') {
-    return <Loading fullPage>Checking your session...</Loading>;
+    return <Loading fullPage>Checking your session…</Loading>;
   }
   if (status === 'error') {
     return (
       <div className="max-w-md mx-auto mt-12">
         <Card>
-          <h2 className="text-lg font-bold text-slate-900 mb-2">Unable to verify session</h2>
-          <p className="text-sm text-slate-600 mb-4">{error ?? 'The server could not be reached.'}</p>
+          <h1 className="text-lg font-bold text-ink mb-2">Unable to verify session</h1>
+          <p className="text-sm text-muted mb-4">{error ?? 'The server could not be reached.'}</p>
           <Button variant="secondary" onClick={() => void refresh()}>Try again</Button>
         </Card>
       </div>
@@ -79,8 +79,8 @@ export const AdminRoute = ({ children }: { children?: ReactNode }) => {
     return (
       <div className="max-w-md mx-auto mt-12">
         <Card>
-          <h2 className="text-lg font-bold text-slate-900 mb-2">Access denied</h2>
-          <p className="text-sm text-slate-600">This area is available to administrators only.</p>
+          <h1 className="text-lg font-bold text-ink mb-2">Access denied</h1>
+          <p className="text-sm text-muted">This area is available to administrators only.</p>
         </Card>
       </div>
     );

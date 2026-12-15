@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
@@ -15,6 +15,7 @@ export const Login = () => {
   const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
 
   const notice = (location.state as { message?: string } | null)?.message;
 
@@ -30,7 +31,13 @@ export const Login = () => {
     setErrors(nextErrors);
     setError('');
 
-    if (Object.keys(nextErrors).length > 0) return;
+    if (Object.keys(nextErrors).length > 0) {
+      // Move focus to the first invalid field so the error is announced and editable.
+      requestAnimationFrame(() => {
+        formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+      });
+      return;
+    }
 
     setSubmitting(true);
     try {
@@ -47,18 +54,25 @@ export const Login = () => {
   };
 
   return (
-    <Card className="w-full max-w-md mx-auto">
-      <h2 className="text-xl font-bold mb-6">Sign in</h2>
+    <div className="min-h-screen">
+      <a id="skip-link" href="#main-content">
+        Skip to main content
+      </a>
+      <main id="main-content" tabIndex={-1} className="w-full max-w-md mx-auto">
+    <Card className="w-full">
+      <h1 className="text-xl font-semibold mb-6">Sign in</h1>
       {notice && (
-        <p role="status" className="text-sm text-green-700 bg-green-50 border border-green-100 rounded-md p-3 mb-4">
+        <p role="status" className="text-sm text-success bg-success-light border border-success/20 rounded-lg p-3 mb-4">
           {notice}
         </p>
       )}
-      <form onSubmit={handleSubmit} noValidate>
+      <form ref={formRef} onSubmit={handleSubmit} noValidate>
         <Input
           label="Email"
+          name="email"
           type="email"
           autoComplete="email"
+          spellCheck={false}
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           error={errors.email}
@@ -66,6 +80,7 @@ export const Login = () => {
         />
         <Input
           label="Password"
+          name="password"
           type="password"
           autoComplete="current-password"
           value={password}
@@ -74,7 +89,7 @@ export const Login = () => {
           required
         />
         {error && (
-          <p role="alert" className="text-xs text-red-600 mb-4">
+          <p role="alert" className="text-xs text-error mb-4">
             {error}
           </p>
         )}
@@ -82,12 +97,14 @@ export const Login = () => {
           {submitting ? 'Signing in…' : 'Sign in'}
         </Button>
       </form>
-      <p className="mt-6 text-sm text-center text-slate-600">
+      <p className="mt-6 text-sm text-center text-muted">
         Don't have an account?{' '}
-        <Link to="/register" className="text-indigo-600 hover:underline">
+        <Link to="/register" className="text-accent underline underline-offset-2 hover:text-accent-hover">
           Create one
         </Link>
       </p>
     </Card>
+      </main>
+    </div>
   );
 };

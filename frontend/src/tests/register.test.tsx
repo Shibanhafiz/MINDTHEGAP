@@ -59,6 +59,23 @@ describe('Register page', () => {
     );
   });
 
+  it('rejects a full name shorter than 2 characters or longer than 100', async () => {
+    noSession();
+    renderRegister();
+
+    fireEvent.change(screen.getByLabelText(/^full name$/i), { target: { value: 'A' } });
+    fireEvent.change(screen.getByLabelText(/^email$/i), { target: { value: 'student@example.com' } });
+    fireEvent.change(screen.getByLabelText(/^password$/i), { target: { value: 'password1' } });
+    fireEvent.change(screen.getByLabelText(/^confirm password$/i), { target: { value: 'password1' } });
+    fireEvent.click(screen.getByRole('button', { name: /create account/i }));
+
+    expect(await screen.findByText('Full name must be at least 2 characters.')).toBeDefined();
+    expect(fetchMock).not.toHaveBeenCalledWith(
+      expect.stringContaining('/auth/register'),
+      expect.anything(),
+    );
+  });
+
   it('rejects mismatched passwords', async () => {
     noSession();
     renderRegister();

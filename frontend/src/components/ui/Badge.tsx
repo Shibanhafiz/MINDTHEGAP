@@ -9,18 +9,22 @@ type BadgeVariant =
   | 'assess'
   | 'strong'
   | 'moderate'
-  | 'limited';
+  | 'limited'
+  | 'neutral'
+  | 'accent';
 
 const variants: Record<BadgeVariant, string> = {
-  matched: 'bg-green-100 text-green-700',
-  partial: 'bg-amber-100 text-amber-700',
-  missing: 'bg-red-100 text-red-700',
-  unassessed: 'bg-slate-100 text-slate-600',
-  repo: 'bg-indigo-100 text-indigo-700',
-  assess: 'bg-green-100 text-green-700',
-  strong: 'bg-green-100 text-green-700',
-  moderate: 'bg-amber-100 text-amber-700',
-  limited: 'bg-slate-100 text-slate-600',
+  matched: 'mtg-badge-matched',
+  partial: 'mtg-badge-partial',
+  missing: 'mtg-badge-missing',
+  unassessed: 'mtg-badge-neutral',
+  repo: 'mtg-badge-accent',
+  assess: 'mtg-badge-matched',
+  strong: 'mtg-badge-matched',
+  moderate: 'mtg-badge-partial',
+  limited: 'mtg-badge-neutral',
+  neutral: 'mtg-badge-neutral',
+  accent: 'mtg-badge-accent',
 };
 
 interface BadgeProps extends PropsWithChildren {
@@ -28,10 +32,10 @@ interface BadgeProps extends PropsWithChildren {
   className?: string;
 }
 
-export const Badge = ({ children, variant = 'unassessed', className }: BadgeProps) => (
-  <span
-    className={`inline-flex items-center px-2.5 py-0.5 rounded text-xs font-medium ${variants[variant]} ${className}`}
-  >
+export const Badge = ({ children, variant = 'neutral', className }: BadgeProps) => (
+  <span className={`mtg-badge ${variants[variant]} ${className}`}>
     {children}
   </span>
 );
+
+Badge.displayName = 'Badge';

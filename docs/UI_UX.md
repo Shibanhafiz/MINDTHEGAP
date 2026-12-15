@@ -26,7 +26,8 @@ Mind the Gap AI should look like a professionally designed SaaS product, not a b
 **Avoid:**
 - Generic AI-generated dashboard designs.
 - Excessive gradients.
-- Unnecessary glassmorphism.
+- Excessive glassmorphism, heavy blur, or excessive transparency.
+- Decorative backgrounds that distract from content.
 - Excessive rounded cards.
 - Random decorative elements.
 - Fake charts and fabricated statistics.
@@ -41,26 +42,35 @@ Mind the Gap AI should look like a professionally designed SaaS product, not a b
 
 | Role | Usage | Example (Tailwind) |
 |---|---|---|
-| Background | Page background | `bg-white` / `bg-slate-50` |
+| Background | Page background | ambient Aurora `#F4F4FB` + restrained radial gradients / `bg-surface` (white) |
 | Surface | Cards, panels | `bg-white` |
-| Text primary | Headings, body | `text-slate-900` |
-| Text secondary | Captions, metadata | `text-slate-600` |
-| Text muted | Disabled, placeholders | `text-slate-400` |
-| Border | Dividers, card borders | `border-slate-200` |
-| Primary | Buttons, links, accents | `indigo-600` |
-| Primary hover | Button hover | `indigo-700` |
-| Success | Confirmations | `green-600` |
-| Warning | Cautions | `amber-600` |
-| Error | Errors, destructive actions | `red-600` |
+| Text primary | Headings, body | `text-ink` (#172033 deep navy) |
+| Text secondary | Captions, metadata | `text-ink-muted` / `text-muted` (#64748B) |
+| Border | Dividers, card borders | `border-border` (rgba(110,125,165,0.20)) |
+| Primary | Buttons, links, accents | `accent` (#5367D5 indigo) / `text-accent`, `bg-accent` |
+| Primary hover | Button hover | `accent-hover` (#1D4ED8) |
+| Success | Confirmations | `success` (#15803D) + `success-light` (#ECFDF3) |
+| Warning | Cautions | `warning` (#D97706) + `warning-light` (#FFFBEB) |
+| Error | Errors, destructive actions | `error` (#DC2626) + `error-light` (#FEF2F2) |
 
-No gradients. No glassmorphism.
+### 2.0 Liquid Glass materials
+
+A restrained Apple-inspired Liquid Glass layer is implemented on top of the premium foundation. Reusable materials: `glass-nav`, `glass-toolbar`, `glass-surface`, `glass-surface-strong`, `glass-elevated`, `glass-dialog`, `glass-popover`, `glass-button`, `glass-active`.
+
+- Tinted translucent backgrounds; per-material `glass-blue`, `glass-lavender`, `glass-mint`, `glass-peach`, `glass-blush`, `glass-mist`, `glass-strong`; `glass-popover`; subtle inner highlights; fine translucent borders; layered soft shadows (`--glass-shadow-sm/-shadow/-lg`); controlled blur + saturation (`--glass-blur-sm/-blur/-blur-lg`); consistent corner radii.
+- Background: sophisticated light ambient `#F4F4FB` + restrained radial gradients (lavender upper-left, icy blue upper-right, mint lower-right, blush); never pure white. No neon, no oversaturated rainbow.
+- Glass applied selectively: navigation (sidebar/header/mobile/floating), dialogs, selected summary/stat/control panels. Dense tables, forms, and long reading content stay readable on solid surfaces.
+- Solid backgrounds are the `@supports not (backdrop-filter ...)` fallback.
+- Restrained motion; `@media (prefers-reduced-motion: reduce)` disables animation/transitions.
+
+Avoid removing the previous solid `mtg-card` material; `Card material="glass"` / `"glassElevated"` opt in.
 
 ### 2.2 Typography
 
 - **Headings:** `font-sans`, semantic scale (`text-xl` to `text-4xl`), font-weight `600`–`700`, tight letter spacing (`-tracking-tight`).
 - **Body:** `font-sans`, `text-sm` to `text-base`, font-weight `400`, leading `1.6` for readability.
-- **Captions / metadata:** `text-sm`, `text-slate-600`, font-weight `400`–`500`.
-- **Monospace (code, tokens):** `font-mono`, `text-xs`, `text-slate-500`.
+- **Captions / metadata:** `text-sm`, `text-muted`, font-weight `400`–`500`.
+- **Monospace (code, tokens):** `font-mono`, `text-xs`, `text-muted`.
 
 ### 2.3 Spacing
 
@@ -72,15 +82,16 @@ Use a consistent 4px grid. Tailwind spacing scale: `4`, `6`, `8`, `12`, `16`, `2
 
 ### 2.4 Borders and Radius
 
-- Border radius: `rounded-md` (6px) maximum. Avoid pill shapes and excessive rounding.
-- Border width: `1px`, color `border-slate-200`.
-- Shadows: Subtle, `shadow-sm` only. No large drop shadows.
+- Border radius: `rounded-lg` (8px) for controls, `rounded-xl` (12px) for cards. No pill shapes or excessive rounding.
+- Border width: `1px`, color `border-border`.
+- Shadows: Subtle, `shadow-sm` / `shadow-md`. No large drop shadows.
 
 ### 2.5 Animations
 
-- Subtle fade-in on page load (`opacity-0` to `opacity-100`, `transition-opacity duration-300`).
-- Subtle scale on button hover (`scale-105`, `transition-transform duration-200`).
-- No bouncing, spinning, or decorative motion.
+- Purposeful subtle interactions: `transition-colors duration-200`, soft hover on buttons/cards.
+- Focus-visible ring (`focus:ring-2`, accent color) on all interactive elements.
+- No decorative motion. `@media (prefers-reduced-motion: reduce)` disables animation/transitions.
+- Simple spinner for full-page loads; skeleton blocks (`animate-pulse`) for content.
 
 ---
 
@@ -120,45 +131,49 @@ Each page follows:
 
 | Variant | Usage | Style |
 |---|---|---|
-| Primary | Main action (Save, Connect, Submit) | `bg-indigo-600 text-white`, hover `indigo-700` |
-| Secondary | Alternative action | `bg-white text-slate-700 border border-slate-200`, hover `bg-slate-50` |
-| Ghost | Tertiary action | `text-slate-600`, hover `bg-slate-100` |
-| Danger | Destructive (Delete) | `text-red-600`, hover `bg-red-50` |
+| Primary | Main action (Save, Connect, Submit) | `bg-accent text-white`, hover `bg-accent-hover` |
+| Secondary | Alternative action | `bg-white border border-border`, hover `bg-surface-secondary` |
+| Ghost | Tertiary action | `text-ink-muted`, hover `bg-surface-secondary` |
+| Danger | Destructive (Delete) | `text-error`, `bg-error-light`, hover `bg-error hover:text-white` |
+| Success | Confirm positive outcome | `text-success`, `bg-success-light`, hover `bg-success` |
 
-All buttons: `rounded-md`, `px-4 py-2`, `text-sm font-medium`, `transition-colors duration-200`, disabled state `opacity-50 cursor-not-allowed`.
+All buttons: `rounded-lg`, `px-4 py-2.5`, `text-sm font-medium`, `transition-all duration-200`, disabled `opacity-60 cursor-not-allowed`, visible focus ring. `asChild` + React Router `<Link>` for navigation buttons.
 
 ### 4.2 Cards
 
-- `bg-white border border-slate-200 rounded-md p-6 shadow-sm`
-- No excessive rounding. No glassmorphism.
-- Consistent internal padding.
+- `bg-white border border-border rounded-xl p-6 shadow-sm`
+- `mtg-card` shared component; `mtg-card-elevated` for overlays.
+- No excessive rounding. Consistent internal padding. `Card material="glass"` / `"glassElevated"` applies Liquid Glass; default stays readable solid.
 
 ### 4.3 Inputs
 
-- `border border-slate-300 rounded-md px-3 py-2 text-slate-900`
-- Focus: `ring-2 ring-indigo-500 border-indigo-500`
-- Error: `border-red-500` with error text below in `text-red-600 text-xs`
-- Label above input: `text-sm font-medium text-slate-700`
+- `border border-border rounded-lg px-3 py-2.5 text-ink` + `min-w-0 w-full`
+- Focus: `ring-2 focus:border-accent` + accent ring
+- Error: `border-error` with error text below (`text-error text-xs`, `role="alert"`, `aria-invalid`)
+- Label above input: `text-xs font-medium text-ink-muted tracking-tight`, associated `htmlFor`/`id`
+- Shared `Input`, `Select`, `Textarea` components; `helper` text when no error
 
 ### 4.4 Badges
 
 Used for skill evidence type, classification, status.
 - `px-2.5 py-0.5 rounded text-xs font-medium`
-- Matched: `bg-green-100 text-green-700`
-- Partially: `bg-amber-100 text-amber-700`
-- Missing: `bg-red-100 text-red-700`
-- Unassessed: `bg-slate-100 text-slate-600`
+- Matched: `success-light` + `text-success`
+- Partially: `warning-light` + `text-warning`
+- Missing: `error-light` + `text-error`
+- Neutral: `bg-surface-secondary` + `text-ink-muted`
+- Accent: `accent-light` + `text-accent`
+- Variants: matched/partial/missing/unassessed/repo/assess/strong/moderate/limited + neutral + accent
 
 ### 4.5 Empty States
 
 - Icon (simple SVG, no illustration overload).
-- Heading: `text-lg font-medium text-slate-900`
-- Description: `text-sm text-slate-600`
+- Heading: `text-lg font-semibold text-ink`
+- Description: `text-sm text-muted`
 - Primary action button if applicable.
 
 ### 4.6 Loading States
 
-- Skeleton cards: `animate-pulse` on `bg-slate-200` blocks.
+- Skeleton cards: `animate-pulse` on `bg-surface-secondary` blocks.
 - Or simple spinner for full-page loads.
 
 ### 4.7 Error States
@@ -241,7 +256,7 @@ All touch targets minimum 44px. Text never below `text-xs` (12px).
 - All interactive elements keyboard navigable.
 - ARIA labels on buttons and custom controls.
 - `alt` text on images.
-- Focus indicators visible (`ring-2 ring-indigo-500`).
+- Focus indicators visible (`focus-visible` accent ring, `ring-2`).
 - Form fields have associated `<label>`.
 
 ---

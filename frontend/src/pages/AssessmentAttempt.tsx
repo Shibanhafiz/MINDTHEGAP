@@ -6,16 +6,12 @@ import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import { Loading } from '../components/ui/Loading';
 import { ApiError, api } from '../lib/api';
-import { formatDateTime } from '../lib/format';
+import { errorMessage, formatDateTime } from '../lib/format';
 import type {
   AnswerSaved,
   AssessmentAttempt as AttemptData,
   AssessmentSubmitResult,
 } from '../types/assessments';
-
-function message(error: unknown, fallback: string): string {
-  return error instanceof ApiError ? error.message : fallback;
-}
 
 export const AssessmentAttemptPage = () => {
   const { attemptId = '' } = useParams();
@@ -52,7 +48,7 @@ export const AssessmentAttemptPage = () => {
       );
       applyAttempt(data);
     } catch (err) {
-      setError(message(err, 'Unable to load this assessment attempt.'));
+      setError(errorMessage(err, 'Unable to load this assessment attempt.'));
     } finally {
       setLoading(false);
     }
@@ -67,7 +63,7 @@ export const AssessmentAttemptPage = () => {
       })
       .catch((err) => {
         if (active) {
-          setError(message(err, 'Unable to load this assessment attempt.'));
+          setError(errorMessage(err, 'Unable to load this assessment attempt.'));
         }
       })
       .finally(() => {
@@ -98,7 +94,7 @@ export const AssessmentAttemptPage = () => {
         else delete next[questionId];
         return next;
       });
-      setSaveError(message(err, 'Unable to save that answer.'));
+      setSaveError(errorMessage(err, 'Unable to save that answer.'));
     } finally {
       setSavingQuestion(null);
     }
@@ -118,7 +114,7 @@ export const AssessmentAttemptPage = () => {
         navigate(`/assessments/attempts/${attempt.id}/result`, { replace: true });
         return;
       }
-      setSubmitError(message(err, 'Unable to submit this assessment.'));
+      setSubmitError(errorMessage(err, 'Unable to submit this assessment.'));
       setSubmitting(false);
     }
   };
@@ -130,7 +126,7 @@ export const AssessmentAttemptPage = () => {
   if (error || !attempt) {
     return (
       <div>
-        <div className="mb-4 flex items-center justify-between gap-4 bg-red-50 border border-red-100 text-red-800 rounded-md p-4 text-sm">
+        <div role="alert" className="mb-4 flex items-center justify-between gap-4 bg-error-light border border-error/20 text-error rounded-lg p-4 text-sm">
           <span>{error || 'Attempt not found.'}</span>
           <Button variant="secondary" onClick={() => void load()}>
             Retry
@@ -161,22 +157,22 @@ export const AssessmentAttemptPage = () => {
   return (
     <div>
       <div className="mb-6">
-        <Link to="/assessments" className="text-sm text-indigo-600 hover:underline">
+        <Link to="/assessments" className="text-sm text-accent hover:underline">
           ← All assessments
         </Link>
         <div className="flex flex-wrap items-center gap-3 mt-3">
-          <h1 className="text-2xl font-bold text-slate-900">
+          <h1 className="mtg-page-title">
             {attempt.skill_name} assessment
           </h1>
           <DifficultyBadge difficulty={attempt.difficulty} />
         </div>
-        <p className="text-sm text-slate-600 mt-1">
+        <p className="text-sm text-muted mt-1">
           {attempt.total_questions} questions · started {formatDateTime(attempt.started_at)}
         </p>
       </div>
 
       <Card className="mb-6">
-        <div className="flex items-center justify-between text-sm text-slate-700">
+        <div className="flex items-center justify-between text-sm text-ink-muted">
           <span>
             {answeredCount} of {attempt.total_questions} answered
           </span>
@@ -190,11 +186,11 @@ export const AssessmentAttemptPage = () => {
           aria-valuenow={answeredCount}
         >
           <div
-            className="h-2 rounded bg-indigo-600 transition-all"
-            style={{ width: `${percentage}%` }}
+            className="h-2 w-full origin-left rounded bg-indigo-600 transition-transform duration-300 ease-out"
+            style={{ transform: `scaleX(${Math.min(100, Math.max(0, percentage)) / 100})` }}
           />
         </div>
-        <p className="text-xs text-slate-500 mt-2">
+        <p className="text-xs text-muted mt-2">
           Answers are saved automatically. You can change an answer until you submit.
         </p>
       </Card>
@@ -202,7 +198,7 @@ export const AssessmentAttemptPage = () => {
       {saveError && (
         <p
           role="alert"
-          className="mb-4 text-sm text-red-700 bg-red-50 border border-red-100 rounded-md p-3"
+          className="mb-4 text-sm text-error bg-error-light border border-error/20 rounded-lg p-3"
         >
           {saveError}
         </p>
@@ -231,7 +227,7 @@ export const AssessmentAttemptPage = () => {
         {submitError && (
           <p
             role="alert"
-            className="mb-4 text-sm text-red-700 bg-red-50 border border-red-100 rounded-md p-3"
+            className="mb-4 text-sm text-error bg-error-light border border-error/20 rounded-lg p-3"
           >
             {submitError}
           </p>
@@ -239,8 +235,8 @@ export const AssessmentAttemptPage = () => {
 
         {confirming ? (
           <Card>
-            <h2 className="text-lg font-bold text-slate-900">Submit this attempt?</h2>
-            <p className="text-sm text-slate-600 mt-2">
+            <h2 className="text-lg font-semibold text-ink">Submit this attempt?</h2>
+            <p className="text-sm text-muted mt-2">
               You answered {answeredCount} of {attempt.total_questions} questions.
               {unanswered > 0 && (
                 <>
@@ -270,10 +266,10 @@ export const AssessmentAttemptPage = () => {
         ) : (
           <Card className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div>
-              <p className="text-sm font-medium text-slate-900">
+              <p className="text-sm font-medium text-ink">
                 Ready to see your result?
               </p>
-              <p className="text-xs text-slate-500 mt-1">
+              <p className="text-xs text-muted mt-1">
                 {unanswered > 0
                   ? `${unanswered} unanswered question${unanswered === 1 ? '' : 's'} will be marked incorrect.`
                   : 'All questions answered.'}

@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user, get_db_session, require_csrf
@@ -63,10 +63,12 @@ def analyze(
 
 @router.get("/repositories", response_model=list[RepositorySummary])
 def repositories(
+    limit: int = Query(default=100, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
     current_user=Depends(get_current_user),
     session: Session = Depends(get_db_session),
 ):
-    return list_repositories(session, current_user.id)
+    return list_repositories(session, current_user.id, limit=limit, offset=offset)
 
 
 @router.get("/repositories/{repository_id}", response_model=AnalysisDetail)
