@@ -2,9 +2,11 @@ import { useEffect, useId, useState } from 'react';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { Dialog } from '../../components/ui/Dialog';
+import { HoldToConfirmButton } from '../../components/ui/HoldToConfirmButton';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { Input } from '../../components/ui/Input';
 import { Loading } from '../../components/ui/Loading';
+import { Toggle } from '../../components/ui/Toggle';
 import { ApiError, api } from '../../lib/api';
 import { formatDateTime } from '../../lib/format';
 import type { Opportunity, OpportunityList } from '../../types/opportunity';
@@ -45,6 +47,8 @@ export const AdminOpportunities = () => {
   const [announcement, setAnnouncement] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(empty);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [busyAction, setBusyAction] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -105,18 +109,27 @@ export const AdminOpportunities = () => {
   };
 
   const togglePublish = async (o: Opportunity) => {
+    if (busyId) return;
+    setBusyId(o.id); setBusyAction('publish'); setError(''); setAnnouncement('');
     try { const updated = await api.patch<Opportunity>(`/api/v1/opportunities/${o.id}`, { is_published: !o.is_published }); setItems(cur => cur.map(x => x.id===updated.id?withExpiry(updated):x)); setAnnouncement(`${updated.title} is now ${updated.is_published ? 'published' : 'a draft'}.`); }
     catch (err) { setError(err instanceof ApiError ? err.message : 'Unable to update opportunity.'); }
+    finally { setBusyId(null); setBusyAction(null); }
   };
   const [pendingConfirm, setPendingConfirm] = useState<{ kind: 'archive' | 'delete'; opp: AdminOpportunity } | null>(null);
 
   const archiveOpportunity = async (o: Opportunity) => {
-    try { const updated = await api.patch<Opportunity>(`/api/v1/opportunities/${o.id}`, { is_active: !o.is_active, is_published: o.is_active ? false : o.is_published }); setItems(cur => cur.map(x => x.id===updated.id?withExpiry(updated):x)); }
+    if (busyId) return;
+    setBusyId(o.id); setBusyAction('archive'); setError(''); setAnnouncement('');
+    try { const updated = await api.patch<Opportunity>(`/api/v1/opportunities/${o.id}`, { is_active: !o.is_active, is_published: o.is_active ? false : o.is_published }); setItems(cur => cur.map(x => x.id===updated.id?withExpiry(updated):x)); setAnnouncement(`${updated.title} was ${updated.is_active ? 'restored' : 'archived'}.`); setPendingConfirm(null); }
     catch (err) { setError(err instanceof ApiError ? err.message : 'Unable to update opportunity.'); }
+    finally { setBusyId(null); setBusyAction(null); }
   };
   const removeOpportunity = async (o: Opportunity) => {
-    try { await api.delete(`/api/v1/opportunities/${o.id}`); setItems(cur => cur.filter(x => x.id !== o.id)); setTotal((cur) => Math.max(0, cur - 1)); }
-    catch (err) { setError(err instanceof ApiError ? err.message : 'Unable to delete opportunity.'); }
+    if (busyId) return;
+    setBusyId(o.id); setBusyAction('delete'); setError(''); setAnnouncement('');
+    try { await api.delete(`/api/v1/opportunities/${o.id}`); setItems(cur => cur.filter(x => x.id !== o.id)); setTotal((cur) => Math.max(0, cur - 1)); setAnnouncement(`${o.title} was deleted.`); setPendingConfirm(null); }
+    catch (err) { setError(err instanceof ApiError ? err.message : 'Unable to delete opportunity.'); setPendingConfirm(null); }
+    finally { setBusyId(null); setBusyAction(null); }
   };
 
   return (
@@ -161,9 +174,9 @@ export const AdminOpportunities = () => {
             <Input label="Application URL (https://…)" name="application_url" type="url" autoComplete="url" value={form.application_url} onChange={(e) => setForm({...form, application_url: e.target.value})} placeholder="https://…" />
             <Input label="Application deadline" name="application_deadline" type="datetime-local" value={form.application_deadline} onChange={(e) => setForm({...form, application_deadline: e.target.value})} />
           </div>
-          <div className="flex gap-6">
-            <label className="flex items-center gap-2 text-sm text-ink-muted"><input type="checkbox" checked={form.is_published} onChange={(e) => setForm({...form, is_published: e.target.checked})} /> Published</label>
-            <label className="flex items-center gap-2 text-sm text-ink-muted"><input type="checkbox" checked={form.is_active} onChange={(e) => setForm({...form, is_active: e.target.checked})} /> Active (not archived)</label>
+          <div className="flex flex-wrap gap-6">
+            <Toggle checked={form.is_published} onChange={(v) => setForm({ ...form, is_published: v })} label="Published" />
+            <Toggle checked={form.is_active} onChange={(v) => setForm({ ...form, is_active: v })} label="Active (not archived)" />
           </div>
           {formError && <p role="alert" className="text-sm text-error bg-error-light border border-error/20 rounded-lg p-3">{formError}</p>}
           <div className="flex gap-2"><Button type="submit" disabled={saving}>{saving ? 'Saving…' : editingId ? 'Update opportunity' : 'Create opportunity'}</Button>{editingId && <Button type="button" variant="secondary" onClick={reset}>Cancel</Button>}</div>
@@ -175,7 +188,7 @@ export const AdminOpportunities = () => {
         <div className="space-y-3">
           {total > items.length && (
             <p role="note" className="text-xs text-muted mb-4">
-              Showing the first {items.length} of {total} results; more records exist beyond the current limit.
+              Showing the first {items.length} of {total} results. Refine or page through the list on the API if you need more.
             </p>
           )}
           {items.map((o) => {
@@ -195,10 +208,10 @@ export const AdminOpportunities = () => {
                     <p className="text-xs text-muted mt-1">Deadline: {o.application_deadline ? formatDateTime(o.application_deadline) : 'None'}</p>
                   </div>
                   <div className="flex flex-wrap gap-2 shrink-0">
-                    <Button variant="secondary" onClick={() => startEdit(o)}>Edit</Button>
-                    <Button variant="secondary" onClick={() => void togglePublish(o)}>{o.is_published ? 'Unpublish' : 'Publish'}</Button>
-                    <Button variant="secondary" onClick={() => setPendingConfirm({ kind: 'archive', opp: o })}>{o.is_active ? 'Archive' : 'Restore'}</Button>
-                    <Button variant="danger" onClick={() => setPendingConfirm({ kind: 'delete', opp: o })}>Delete</Button>
+                    <Button variant="secondary" onClick={() => startEdit(o)} disabled={busyId === o.id}>Edit</Button>
+                    <Button variant="secondary" loading={busyId === o.id && busyAction === 'publish'} disabled={busyId === o.id} onClick={() => void togglePublish(o)}>{o.is_published ? 'Unpublish' : 'Publish'}</Button>
+                    <Button variant="secondary" loading={busyId === o.id && busyAction === 'archive'} disabled={busyId === o.id} onClick={() => setPendingConfirm({ kind: 'archive', opp: o })}>{o.is_active ? 'Archive' : 'Restore'}</Button>
+                    <Button variant="danger" loading={busyId === o.id && busyAction === 'delete'} disabled={busyId === o.id} onClick={() => setPendingConfirm({ kind: 'delete', opp: o })}>Delete</Button>
                   </div>
                 </div>
               </Card>
@@ -210,7 +223,7 @@ export const AdminOpportunities = () => {
 
       <Dialog
         open={!!pendingConfirm}
-        onClose={() => setPendingConfirm(null)}
+        onClose={() => { if (!busyId) setPendingConfirm(null); }}
         title={
           pendingConfirm?.kind === 'delete'
             ? 'Delete opportunity permanently?'
@@ -218,21 +231,36 @@ export const AdminOpportunities = () => {
         }
         description={
           pendingConfirm?.kind === 'delete'
-            ? `Delete “${pendingConfirm?.opp.title}” permanently. This cannot be undone.`
+            ? `Delete "${pendingConfirm?.opp.title}" permanently. This cannot be undone.`
             : pendingConfirm?.opp.is_active
-              ? `Archive “${pendingConfirm?.opp.title}”? It will no longer appear in public listings.`
-              : `Restore “${pendingConfirm?.opp.title}”?`
+              ? `Archive "${pendingConfirm?.opp.title}"? It will no longer appear in public listings.`
+              : `Restore "${pendingConfirm?.opp.title}"?`
         }
-        confirmLabel={pendingConfirm?.kind === 'delete' ? 'Delete' : pendingConfirm?.opp.is_active ? 'Archive' : 'Restore'}
-        confirmVariant={pendingConfirm?.kind === 'delete' ? 'danger' : 'primary'}
-        onConfirm={() => {
+        confirmLabel={pendingConfirm?.kind === 'delete' ? undefined : pendingConfirm?.opp.is_active ? 'Archive' : 'Restore'}
+        confirmVariant="primary"
+        confirmLoading={pendingConfirm?.kind === 'archive' && !!busyId}
+        confirmDisabled={!!busyId}
+        onConfirm={pendingConfirm?.kind === 'delete' ? undefined : () => {
           const c = pendingConfirm;
-          setPendingConfirm(null);
           if (!c) return;
-          if (c.kind === 'delete') void removeOpportunity(c.opp); else void archiveOpportunity(c.opp);
+          void archiveOpportunity(c.opp);
         }}
       >
-        <p className="text-sm text-muted">Public visibility is updated immediately.</p>
+        {pendingConfirm?.kind === 'delete' ? (
+          <div className="space-y-3">
+            <p className="text-sm text-muted">This action is permanent and cannot be undone.</p>
+            <HoldToConfirmButton
+              label="Hold to delete"
+              pendingLabel="Deleting?"
+              onConfirm={async () => {
+                if (pendingConfirm) await removeOpportunity(pendingConfirm.opp);
+              }}
+              disabled={!!busyId}
+            />
+          </div>
+        ) : (
+          <p className="text-sm text-muted">Public visibility is updated immediately.</p>
+        )}
       </Dialog>
     </div>
   );

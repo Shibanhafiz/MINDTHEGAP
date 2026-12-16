@@ -48,7 +48,7 @@ export const Assessments = () => {
   }, []);
 
   return (
-    <div>
+    <div className="content-reveal">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-8">
         <div>
           <h1 className="mtg-page-title">Assessments</h1>

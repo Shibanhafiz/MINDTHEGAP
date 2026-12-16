@@ -191,7 +191,7 @@ export const Profile = () => {
           </div>
           <Input label="Career interests" name="career_interests" value={form.career_interests} onChange={(e) => update('career_interests', e.target.value)} placeholder="e.g. backend development, data analysis" />
           <Textarea label="Short professional introduction" name="bio" value={form.bio} onChange={(e) => update('bio', e.target.value)} placeholder="Tell us about your goals" rows={4} />
-          <Button type="submit" variant="primary" disabled={saving} className="w-full mt-2">
+          <Button type="submit" variant="primary" loading={saving} className="w-full mt-2">
             {saving ? 'Saving…' : 'Save changes'}
           </Button>
         </form>

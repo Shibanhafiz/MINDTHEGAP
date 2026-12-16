@@ -93,7 +93,7 @@ export const Login = () => {
             {error}
           </p>
         )}
-        <Button type="submit" variant="primary" disabled={submitting} className="w-full">
+        <Button type="submit" variant="primary" loading={submitting} className="w-full">
           {submitting ? 'Signing in…' : 'Sign in'}
         </Button>
       </form>

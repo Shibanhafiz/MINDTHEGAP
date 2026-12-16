@@ -31,6 +31,7 @@ export const AdminReports = () => {
   const [error, setError] = useState('');
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [busyAction, setBusyAction] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState('');
 
   const load = useCallback(async (s = '') => {
@@ -61,13 +62,14 @@ export const AdminReports = () => {
   }, []);
 
   const update = async (report: Report, nextStatus: Report['status']) => {
-    setBusyId(report.id); setError(''); setAnnouncement('');
+    if (busyId) return;
+    setBusyId(report.id); setBusyAction(nextStatus); setError(''); setAnnouncement('');
     try {
       const updated = await api.patch<Report>(`/api/v1/reports/admin/${report.id}`, { status: nextStatus, resolution_note: notes[report.id] || null });
       setItems((cur) => cur.map(r => r.id === updated.id ? updated : r));
       setAnnouncement(`Report marked ${statusLabels[updated.status] ?? updated.status}.`);
     } catch (err) { setError(err instanceof ApiError ? err.message : 'Unable to update report.'); }
-    finally { setBusyId(null); }
+    finally { setBusyId(null); setBusyAction(null); }
   };
 
   return (
@@ -109,10 +111,10 @@ export const AdminReports = () => {
                 <textarea id={`resolution-${r.id}`} name="resolution_note" className="block w-full border border-border rounded-lg px-3 py-2 text-sm min-h-[70px]" value={notes[r.id] ?? r.resolution_note ?? ''} onChange={(e) => setNotes((cur) => ({ ...cur, [r.id]: e.target.value }))} placeholder="Optional note for the resolution…" />
               </div>
               <div className="flex flex-wrap gap-2 mt-3">
-                <Button variant="secondary" disabled={busyId === r.id} onClick={() => void update(r, 'under_review')}>Mark under review</Button>
-                <Button variant="secondary" disabled={busyId === r.id} onClick={() => void update(r, 'resolved')}>Resolve</Button>
-                <Button variant="secondary" disabled={busyId === r.id} onClick={() => void update(r, 'dismissed')}>Dismiss</Button>
-                <Button variant="secondary" disabled={busyId === r.id} onClick={() => void update(r, 'open')}>Reopen</Button>
+                <Button variant="secondary" loading={busyId === r.id && busyAction === 'under_review'} disabled={busyId === r.id} onClick={() => void update(r, 'under_review')}>Mark under review</Button>
+                <Button variant="secondary" loading={busyId === r.id && busyAction === 'resolved'} disabled={busyId === r.id} onClick={() => void update(r, 'resolved')}>Resolve</Button>
+                <Button variant="secondary" loading={busyId === r.id && busyAction === 'dismissed'} disabled={busyId === r.id} onClick={() => void update(r, 'dismissed')}>Dismiss</Button>
+                <Button variant="secondary" loading={busyId === r.id && busyAction === 'open'} disabled={busyId === r.id} onClick={() => void update(r, 'open')}>Reopen</Button>
               </div>
             </Card>
           ))}

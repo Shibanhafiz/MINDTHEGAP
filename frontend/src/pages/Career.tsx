@@ -95,7 +95,7 @@ export const Career = () => {
   };
 
   return (
-    <div>
+    <div className="content-reveal">
       <div className="mb-6">
         <h1 className="text-2xl font-semibold text-ink">Career gap analysis</h1>
         <p className="text-sm text-muted mt-1 max-w-3xl">
@@ -129,7 +129,7 @@ export const Career = () => {
             <p id="jd-help" className="text-xs text-muted mt-1">Minimum 20 characters. The system extracts only skills found in the text and matches them against your existing evidence.</p>
           </div>
           {formError && <p id="jd-error" role="alert" className="text-sm text-error bg-error-light border border-error/20 rounded-lg p-3">{formError}</p>}
-          <Button type="submit" disabled={submitting}>{submitting ? 'Analyzing…' : 'Analyze gap'}</Button>
+          <Button type="submit" loading={submitting}>{submitting ? 'Analyzing…' : 'Analyze gap'}</Button>
         </form>
       </Card>
 

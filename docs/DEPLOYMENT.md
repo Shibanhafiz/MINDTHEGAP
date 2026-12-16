@@ -45,7 +45,7 @@ The frontend talks to the backend over HTTPS JSON (`credentials: include` for co
 
 | Name | Description | Example |
 |---|---|---|
-| `VITE_API_BASE_URL` | Backend origin (no trailing slash) | `https://<your-backend>.up.railway.app` |
+| `VITE_API_BASE_URL` | Backend API origin. **Recommended (same-origin proxy): leave UNSET** so the app calls same-origin `/api/*` and Vercel proxies to Railway. Cross-site only (approval required): `https://<your-backend>.up.railway.app` | *(unset for same-origin proxy)* |
 
 > Never copy real values into the repo. Use `.env.example` files as templates only.
 
@@ -68,20 +68,22 @@ The frontend talks to the backend over HTTPS JSON (`credentials: include` for co
 
 1. Import the repo; set project root to `frontend/`.
 2. Build command: `npm run build` (runs `tsc -b && vite build`). Output: `dist`.
-3. Set `VITE_API_BASE_URL` to the Railway backend origin.
-4. SPA routing: `frontend/vercel.json` is included with a rewrite `/(.*) -> /index.html`. Confirm Vercel picks it up (direct loads/refresh on `/dashboard`, `/login`, etc. must return the app, not 404).
+3. **Same-origin API proxy (recommended / Option A):** leave `VITE_API_BASE_URL` unset. Edit `frontend/vercel.json` and replace `https://YOUR-RAILWAY-BACKEND.up.railway.app` with the real Railway backend origin (public URL, not a secret). Vercel will proxy `/api/:path*` to Railway and keep the browser same-origin (cookies remain `SameSite=Lax`).
+4. SPA routing: `frontend/vercel.json` includes the `/api/:path*` proxy FIRST, then the SPA fallback `/(.*) -> /index.html`. Confirm both in Vercel (direct loads/refresh on `/dashboard` return the app; `/api/v1/health` proxies to Railway).
 
 ## 7. CORS
 
 - `CORS_ORIGINS` must list the exact frontend origin(s) only; `*` is rejected in production by config validation.
+- With **Option A (same-origin proxy)** the browser is same-origin, so CORS is not exercised by the browser; still set `CORS_ORIGINS` to the real frontend origin as a safe explicit allowlist.
 - Credentials are enabled server-side; the frontend sends `credentials: 'include'`.
 
-## 8. Cookies & CSRF (cross-origin)
+## 8. Cookies & CSRF (Option A ? same-site proxy, recommended)
 
 The app uses httpOnly cookies for access/refresh tokens + a readable CSRF cookie/header (`X-CSRF-Token`).
 
-- **Same-site deployment (recommended simplest):** serve frontend and backend under the same site (proxy `/api` through the frontend) so `SameSite=Lax` works.
-- **Cross-site (Vercel origin != Railway origin):** requires `COOKIE_SECURE=true` and `COOKIE_SAMESITE=none` (and HTTPS). This changes cookie behavior ? **requires explicit approval** before applying. Verify login, refresh, logout, and CSRF on the real domains.
+- **Option A (recommended, implemented in config):** Vercel proxies `/api/*` to Railway, so the browser is same-origin. Keep `COOKIE_SECURE=true`, `COOKIE_SAMESITE=lax` (default). Cookies are host-only (no Domain attribute) and `Set-Cookie` is returned through the Vercel rewrite. No auth/cookie code change required.
+- **Option B (cross-site, NOT applied):** only with explicit approval. Requires `COOKIE_SECURE=true`, `COOKIE_SAMESITE=none`, HTTPS, exact CORS origin, and real-domain verification. Do not apply without approval.
+- CSRF: double-submit cookie (`mtg_csrf_token`, readable) + `X-CSRF-Token` header remains enforced on mutations (unchanged).
 
 No auth-architecture change is made in this phase; this is configuration guidance only.
 

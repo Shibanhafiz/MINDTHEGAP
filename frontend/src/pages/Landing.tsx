@@ -1,7 +1,9 @@
+import type React from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import { IconAssessments, IconSkill, IconTarget } from '../components/ui/icons';
+import { useMagnetic } from '../lib/motion';
 
 const LogoMark = () => (
   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -9,7 +11,9 @@ const LogoMark = () => (
   </svg>
 );
 
-export const Landing = () => (
+export const Landing = () => {
+  const cta = useMagnetic(8);
+  return (
   <div className="min-h-screen">
     <a id="skip-link" href="#main-content">
       Skip to main content
@@ -51,9 +55,17 @@ export const Landing = () => (
           not guesswork.
         </p>
         <div className="flex flex-col sm:flex-row gap-4 justify-center">
-          <Button asChild size="lg">
-            <Link to="/register">Get started — free</Link>
-          </Button>
+          <span
+            ref={(el) => { (cta.ref as React.MutableRefObject<HTMLElement | null>).current = el; }}
+            style={cta.style}
+            onPointerMove={cta.onPointerMove}
+            onPointerLeave={cta.onPointerLeave}
+            className="inline-flex"
+          >
+            <Button asChild size="lg">
+              <Link to="/register">Get started — free</Link>
+            </Button>
+          </span>
           <Button asChild variant="secondary" size="lg">
             <Link to="/login">Sign in</Link>
           </Button>
@@ -118,4 +130,5 @@ export const Landing = () => (
     </section>
     </main>
   </div>
-);
+  );
+};

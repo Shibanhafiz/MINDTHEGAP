@@ -168,7 +168,7 @@ describe('Phase 8 admin dashboard and users', () => {
     expect(await screen.findByText('u@example.test')).toBeDefined();
     expect(screen.getByText('Disabled')).toBeDefined();
 
-    fireEvent.change(screen.getByLabelText('Search by name or email'), { target: { value: 'disabled@' } });
+    fireEvent.change(screen.getByLabelText('Search users'), { target: { value: 'disabled@' } });
     fireEvent.click(screen.getByRole('button', { name: 'Search' }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining('q=disabled%40'), expect.anything()));
 
@@ -232,6 +232,7 @@ describe('Phase 8 opportunities', () => {
     );
     expect(await screen.findByText('Backend Intern')).toBeDefined();
 
+    fireEvent.click(screen.getByRole('button', { name: /open search/i }));
     fireEvent.change(screen.getByLabelText('Search'), { target: { value: 'Python' } });
     fireEvent.change(screen.getByLabelText('Location'), { target: { value: 'Remote' } });
     fireEvent.click(screen.getByRole('button', { name: 'Apply filters' }));
@@ -270,7 +271,7 @@ describe('Phase 8 opportunities', () => {
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Backend Intern' } });
     fireEvent.change(screen.getByLabelText('Company'), { target: { value: 'Example Labs' } });
     fireEvent.change(screen.getByLabelText('Required skills (comma-separated)'), { target: { value: 'Python, SQL' } });
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Published' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Published' }));
     fireEvent.click(screen.getByRole('button', { name: 'Create opportunity' }));
     await waitFor(() => expect(screen.getByText('Backend Intern')).toBeDefined());
   });

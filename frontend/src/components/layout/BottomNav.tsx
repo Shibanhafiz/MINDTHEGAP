@@ -47,6 +47,7 @@ function NavItem({ to, label, end = false }: { to: string; label: string; end?: 
 export const BottomNav = () => {
   const { user } = useAuth();
   const [moreOpen, setMoreOpen] = useState(false);
+  const [menuOrigin, setMenuOrigin] = useState('82% 100%');
   const moreButtonRef = useRef<HTMLButtonElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
   const isAdmin = user?.role === 'admin';
@@ -105,9 +106,22 @@ export const BottomNav = () => {
             aria-controls="more-navigation"
             aria-label="More navigation"
             className={navLinkClass(activeMore || moreOpen)}
-            onClick={() => setMoreOpen((v) => !v)}
+            onClick={() => {
+              setMoreOpen((v) => {
+                const next = !v;
+                if (next && moreButtonRef.current) {
+                  const r = moreButtonRef.current.getBoundingClientRect();
+                  const vw = window.innerWidth || 1;
+                  const pct = Math.min(92, Math.max(8, ((r.left + r.width / 2) / vw) * 100));
+                  setMenuOrigin(`${pct}% 100%`);
+                }
+                return next;
+              });
+            }}
           >
-            <IconMore size={20} />
+            <span className={`inline-flex transition-transform duration-200 ${moreOpen ? 'rotate-90' : ''}`} aria-hidden="true">
+              <IconMore size={20} />
+            </span>
             <span className="truncate max-w-full min-w-0">More</span>
           </button>
         </div>
@@ -117,7 +131,8 @@ export const BottomNav = () => {
         <div
           id="more-navigation"
           ref={popoverRef}
-          className="glass-popover lg:hidden fixed left-4 right-4 bottom-[calc(6.5rem+env(safe-area-inset-bottom))] rounded-2xl p-3 z-50"
+          className="glass-popover popover-anim lg:hidden fixed left-4 right-4 bottom-[calc(6.5rem+env(safe-area-inset-bottom))] rounded-2xl p-3 z-50"
+          style={{ transformOrigin: menuOrigin }}
         >
           <ul className="space-y-1" role="list">
             {moreItems.map((item) => {

@@ -3,6 +3,7 @@ import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { Loading } from '../../components/ui/Loading';
+import { Toggle } from '../../components/ui/Toggle';
 import { ApiError, api } from '../../lib/api';
 import type { AdminQuestion, AdminQuestionList, QuestionOption } from '../../types/admin';
 
@@ -28,6 +29,7 @@ export const AdminQuestions = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [formError, setFormError] = useState('');
   const [announcement, setAnnouncement] = useState('');
@@ -131,12 +133,16 @@ export const AdminQuestions = () => {
   };
 
   const toggleActive = async (q: AdminQuestion) => {
+    if (busyId) return;
+    setBusyId(q.id); setError(''); setAnnouncement('');
     try {
       const updated = await api.patch<AdminQuestion>(`/api/v1/admin/assessment-questions/${q.id}`, { is_active: !q.is_active });
       setItems((cur) => cur.map((x) => x.id === updated.id ? updated : x));
-      setAnnouncement(`${q.skill_name} is now ${updated.is_active ? 'active' : 'inactive'}.`);
+      setAnnouncement(`${updated.skill_name} question is now ${updated.is_active ? 'active' : 'inactive'}.`);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Unable to update question.');
+    } finally {
+      setBusyId(null);
     }
   };
 
@@ -191,9 +197,7 @@ export const AdminQuestions = () => {
               </div>
             ))}
           </div>
-          <label className="flex items-center gap-2 text-sm text-ink-muted">
-            <input type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} /> Active
-          </label>
+          <Toggle checked={isActive} onChange={setIsActive} label="Active" />
           {formError && <p role="alert" className="text-sm text-error bg-error-light border border-error/20 rounded-lg p-3">{formError}</p>}
           <div className="flex gap-2">
             <Button type="submit" disabled={saving}>{saving ? 'Saving…' : editingId ? 'Update question' : 'Create question'}</Button>
@@ -223,8 +227,8 @@ export const AdminQuestions = () => {
                   <p className="text-xs text-muted mt-1">{q.options.length} options</p>
                 </div>
                 <div className="flex gap-2 shrink-0">
-                  <Button variant="secondary" onClick={() => startEdit(q)}>Edit</Button>
-                  <Button variant="secondary" onClick={() => void toggleActive(q)}>{q.is_active ? 'Deactivate' : 'Activate'}</Button>
+                  <Button variant="secondary" onClick={() => startEdit(q)} disabled={busyId === q.id}>Edit</Button>
+                  <Button variant="secondary" loading={busyId === q.id} disabled={busyId === q.id} onClick={() => void toggleActive(q)}>{q.is_active ? 'Deactivate' : 'Activate'}</Button>
                 </div>
               </div>
             </Card>

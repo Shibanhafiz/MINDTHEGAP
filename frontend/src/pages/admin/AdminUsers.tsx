@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
-import { Input } from '../../components/ui/Input';
+import { ExpandableSearch } from '../../components/ui/ExpandableSearch';
 import { Badge } from '../../components/ui/Badge';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { PageHeader } from '../../components/ui/PageHeader';
@@ -107,9 +107,20 @@ export const AdminUsers = () => {
 
       <Card className="mb-4 p-5">
         <p role="status" aria-live="polite" className="sr-only">{announcement}</p>
-        <form className="flex gap-3 items-end" onSubmit={(e) => { e.preventDefault(); search(); }}>
-          <div className="flex-1"><Input label="Search by name or email" name="user_search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search users…" /></div>
-          <Button type="submit" variant="secondary" size="sm" className="mb-4">Search</Button>
+        <form className="flex flex-wrap gap-3 items-end" onSubmit={(e) => { e.preventDefault(); search(); }}>
+          <div className="min-w-0 flex-1">
+            <p className="block text-sm font-medium text-ink-muted mb-1.5">Search</p>
+            <ExpandableSearch
+              label="Search users"
+              name="user_search"
+              value={q}
+              onChange={setQ}
+              onClear={() => setQ('')}
+              placeholder="Search by name or email"
+              defaultOpen
+            />
+          </div>
+          <Button type="submit" variant="secondary" size="sm" className="mb-0.5">Search</Button>
         </form>
       </Card>
 
@@ -151,6 +162,7 @@ export const AdminUsers = () => {
                       variant={u.is_active ? 'danger' : 'secondary'}
                       size="sm"
                       disabled={busyId === u.id}
+                      loading={busyId === u.id}
                       onClick={() => setPendingUser(u)}
                     >
                       {u.is_active ? 'Disable' : 'Reactivate'}

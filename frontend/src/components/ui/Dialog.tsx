@@ -11,6 +11,8 @@ interface DialogProps {
   confirmLabel?: string;
   onConfirm?: () => void;
   confirmVariant?: 'primary' | 'danger';
+  confirmLoading?: boolean;
+  confirmDisabled?: boolean;
 }
 
 const FOCUSABLE =
@@ -25,6 +27,8 @@ export const Dialog = ({
   confirmLabel,
   onConfirm,
   confirmVariant = 'primary',
+  confirmLoading,
+  confirmDisabled,
 }: DialogProps) => {
   const contentRef = useRef<HTMLDivElement>(null);
   const previouslyFocused = useRef<HTMLElement | null>(null);
@@ -177,7 +181,13 @@ export const Dialog = ({
               Cancel
             </Button>
             {confirmLabel && onConfirm && (
-              <Button variant={confirmVariant} onClick={handleConfirm} size="sm">
+              <Button
+                variant={confirmVariant}
+                onClick={handleConfirm}
+                size="sm"
+                loading={confirmLoading}
+                disabled={confirmDisabled}
+              >
                 {confirmLabel}
               </Button>
             )}

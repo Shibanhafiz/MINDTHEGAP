@@ -168,7 +168,7 @@ export const Skills = () => {
   };
 
   return (
-    <div>
+    <div className="content-reveal">
       <div className="flex items-center justify-between mb-6 gap-4">
         <div>
           <h1 className="mtg-page-title">My Skills</h1>

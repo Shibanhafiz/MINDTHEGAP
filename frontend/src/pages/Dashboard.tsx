@@ -9,6 +9,7 @@ import { Skeleton } from '../components/ui/Skeleton';
 import { IconAssessments, IconGitHub, IconSkill, IconTarget } from '../components/ui/icons';
 import { api } from '../lib/api';
 import { errorMessage, formatDateTime } from '../lib/format';
+import { useCountUp } from '../lib/motion';
 import type { SkillSummary } from '../types/skills';
 import type { AttemptHistory, AttemptHistoryItem } from '../types/assessments';
 import type { GapAnalysisSummary } from '../types/gapAnalysis';
@@ -48,21 +49,27 @@ const StatCard = ({
   value: number | string;
   icon: React.ReactNode;
   tone?: 'blue' | 'lavender' | 'mint' | 'peach';
-}) => (
-  <Card className={`p-5 glass-${tone}`} material="glass">
-    <div className="flex items-center gap-4">
-      <div className="w-10 h-10 rounded-lg bg-surface-secondary flex items-center justify-center shrink-0 text-accent">
-        {icon}
+}) => {
+  const numeric = typeof value === 'number' ? value : null;
+  const animated = useCountUp(numeric ?? 0);
+  const display = numeric === null ? value : Math.round(animated);
+
+  return (
+    <Card className={`p-5 glass-${tone}`} material="glass">
+      <div className="flex items-center gap-4">
+        <div className="w-10 h-10 rounded-lg bg-surface-secondary flex items-center justify-center shrink-0 text-accent">
+          {icon}
+        </div>
+        <div>
+          <p className="text-xs font-medium text-ink-muted">{label}</p>
+          <p className="mt-1 text-2xl font-semibold text-ink tracking-tight tabular-nums">
+            {display}
+          </p>
+        </div>
       </div>
-      <div>
-        <p className="text-xs font-medium text-ink-muted">{label}</p>
-        <p className="mt-1 text-2xl font-semibold text-ink tracking-tight tabular-nums">
-          {value}
-        </p>
-      </div>
-    </div>
-  </Card>
-);
+    </Card>
+  );
+};
 
 async function countSubmittedAttempts(firstPage: AttemptHistory): Promise<number> {
   let count = firstPage.items.filter((a) => a.status === 'submitted').length;
@@ -187,7 +194,7 @@ export const Dashboard = () => {
     (!unavailable.repositories && repositories.length > 0);
 
   return (
-    <div>
+    <div className="content-reveal">
       <PageHeader
         eyebrow="Dashboard"
         title={`Welcome back${firstName ? `, ${firstName}` : ''}`}

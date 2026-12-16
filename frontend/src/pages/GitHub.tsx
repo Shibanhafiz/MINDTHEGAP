@@ -101,7 +101,7 @@ export const GitHub = () => {
   };
 
   return (
-    <div>
+    <div className="content-reveal">
       <div className="mb-6">
         <h1 className="text-2xl font-semibold text-ink">GitHub Repository Analysis</h1>
         <p className="text-sm text-muted mt-1 max-w-3xl">
@@ -130,7 +130,7 @@ export const GitHub = () => {
               disabled={submitting}
             />
           </div>
-          <Button type="submit" disabled={submitting}>
+          <Button type="submit" loading={submitting}>
             {submitting ? 'Analyzing…' : 'Analyze repository'}
           </Button>
         </form>

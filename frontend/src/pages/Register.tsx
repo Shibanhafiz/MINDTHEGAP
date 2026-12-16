@@ -118,7 +118,7 @@ export const Register = () => {
             {error}
           </p>
         )}
-        <Button type="submit" variant="primary" disabled={submitting} className="w-full">
+        <Button type="submit" variant="primary" loading={submitting} className="w-full">
           {submitting ? 'Creating account…' : 'Create account'}
         </Button>
       </form>
