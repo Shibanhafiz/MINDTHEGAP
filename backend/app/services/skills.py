@@ -38,6 +38,10 @@ def _to_response(row) -> SkillResponse:
         years_of_experience=record.years_of_experience,
         evidence_url=record.evidence_url,
         notes=record.notes,
+        evidence_type=record.evidence_type,
+        source=record.source,
+        confidence=record.confidence,
+        verified=record.evidence_type == "assessment_verified",
         created_at=record.created_at,
         updated_at=record.updated_at,
     )

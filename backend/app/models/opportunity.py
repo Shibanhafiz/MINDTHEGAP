@@ -1,16 +1,44 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Text, func
+from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Text, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.types import JSON, Uuid
 
 from .base import Base
 
+OPPORTUNITY_TYPES = (
+    "internship",
+    "job",
+    "entry_level",
+    "student_program",
+    "hackathon",
+    "competition",
+    "training",
+)
+EXPERIENCE_LEVELS = ("entry", "junior", "mid", "senior", "any")
+WORK_MODES = ("remote", "hybrid", "onsite")
+
 
 class Opportunity(Base):
     __tablename__ = "opportunities"
+    __table_args__ = (
+        CheckConstraint(
+            "opportunity_type in ('internship', 'job', 'entry_level', "
+            "'student_program', 'hackathon', 'competition', 'training')",
+            name="opportunities_type_check",
+        ),
+        CheckConstraint(
+            "experience_level is null or experience_level in "
+            "('entry', 'junior', 'mid', 'senior', 'any')",
+            name="opportunities_experience_level_check",
+        ),
+        CheckConstraint(
+            "work_mode is null or work_mode in ('remote', 'hybrid', 'onsite')",
+            name="opportunities_work_mode_check",
+        ),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     title: Mapped[str] = mapped_column(Text, nullable=False)
@@ -18,6 +46,8 @@ class Opportunity(Base):
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     opportunity_type: Mapped[str] = mapped_column(Text, nullable=False, default="job", server_default="job")
     experience_level: Mapped[str | None] = mapped_column(Text, nullable=True)
+    work_mode: Mapped[str | None] = mapped_column(Text, nullable=True)
+    eligibility: Mapped[str | None] = mapped_column(Text, nullable=True)
     location: Mapped[str | None] = mapped_column(Text, nullable=True)
     skills_required: Mapped[list | None] = mapped_column(JSON().with_variant(JSONB, "postgresql"), nullable=True)
     preferred_skills: Mapped[list | None] = mapped_column(JSON().with_variant(JSONB, "postgresql"), nullable=True)

@@ -38,6 +38,10 @@ export interface UserSkill {
   years_of_experience?: number | null;
   evidence_url?: string | null;
   notes?: string | null;
+  evidence_type?: string | null;
+  source?: string | null;
+  confidence?: number | null;
+  verified?: boolean;
   created_at: string;
   updated_at: string;
 }

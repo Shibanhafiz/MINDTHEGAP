@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { Badge } from '../ui/Badge';
 import { Card } from '../ui/Card';
 import { Button } from '../ui/Button';
 import type { UserSkill } from '../../types/skills';
@@ -8,6 +9,7 @@ import type { AttemptHistoryItem } from '../../types/assessments';
 interface SkillCardProps {
   skill: UserSkill;
   assessment?: AttemptHistoryItem | null;
+  passThreshold?: number;
   onEdit: (skill: UserSkill) => void;
   onDelete: (skill: UserSkill) => void;
 }
@@ -26,8 +28,29 @@ const sourceLabels: Record<string, string> = {
   other: 'Other',
 };
 
-export function SkillCard({ skill, assessment, onEdit, onDelete }: SkillCardProps) {
+const difficultyLabels: Record<string, string> = {
+  beginner: 'Beginner',
+  intermediate: 'Intermediate',
+  advanced: 'Advanced',
+};
+
+export function SkillCard({
+  skill,
+  assessment,
+  passThreshold = 60,
+  onEdit,
+  onDelete,
+}: SkillCardProps) {
   const [confirming, setConfirming] = useState(false);
+  const verified =
+    skill.verified === true || skill.evidence_type === 'assessment_verified';
+  const verifiedDifficulty = skill.source?.startsWith('assessment:')
+    ? skill.source.slice('assessment:'.length)
+    : null;
+  const assessmentPassed = assessment
+    ? (assessment.passed ??
+      Number(assessment.score_percentage ?? 0) >= passThreshold)
+    : false;
 
   return (
     <Card className="flex flex-col h-full">
@@ -38,9 +61,14 @@ export function SkillCard({ skill, assessment, onEdit, onDelete }: SkillCardProp
             {skill.category_name || 'Uncategorized'}
           </p>
         </div>
-        <span className="inline-flex items-center px-2.5 py-0.5 rounded text-xs font-medium bg-accent-light text-accent-hover capitalize shrink-0">
-          {skill.proficiency_level}
-        </span>
+        <div className="flex flex-col items-end gap-1.5 shrink-0">
+          <span className="inline-flex items-center px-2.5 py-0.5 rounded text-xs font-medium bg-accent-light text-accent-hover capitalize">
+            {skill.proficiency_level}
+          </span>
+          <Badge variant={verified ? 'assess' : 'unassessed'}>
+            {verified ? 'Assessment-verified' : 'Self-declared'}
+          </Badge>
+        </div>
       </div>
 
       <dl className="mt-4 space-y-1.5 text-sm text-muted flex-1">
@@ -48,6 +76,26 @@ export function SkillCard({ skill, assessment, onEdit, onDelete }: SkillCardProp
           <dt>Source</dt>
           <dd className="text-right text-ink">
             {sourceLabels[skill.acquisition_source] || skill.acquisition_source}
+          </dd>
+        </div>
+        <div className="flex justify-between gap-3">
+          <dt>Evidence</dt>
+          <dd className="text-right text-ink">
+            {verified ? (
+              <>
+                <span className="block">Assessment-verified</span>
+                {(verifiedDifficulty || skill.confidence != null) && (
+                  <span className="block text-xs text-muted mt-0.5">
+                    {verifiedDifficulty
+                      ? `${difficultyLabels[verifiedDifficulty] || verifiedDifficulty} assessment`
+                      : 'Passed assessment'}
+                    {skill.confidence != null ? ` · ${skill.confidence}% score` : ''}
+                  </span>
+                )}
+              </>
+            ) : (
+              'Self-declared'
+            )}
           </dd>
         </div>
         {skill.years_of_experience !== null &&
@@ -82,24 +130,60 @@ export function SkillCard({ skill, assessment, onEdit, onDelete }: SkillCardProp
         ))}
 
       {assessment && (
-        <div className="mt-3 rounded-lg border border-success/20 bg-success-light p-3 text-sm">
+        <div
+          className={`mt-3 rounded-lg border p-3 text-sm ${
+            assessmentPassed
+              ? 'border-success/20 bg-success-light'
+              : 'border-error/20 bg-error-light'
+          }`}
+        >
           <div className="flex items-center justify-between gap-3">
-            <span className="font-medium text-success">Latest assessment</span>
-            <span className="font-semibold text-success tabular-nums">
+            <span
+              className={`font-medium ${
+                assessmentPassed ? 'text-success' : 'text-error'
+              }`}
+            >
+              Latest assessment
+            </span>
+            <span
+              className={`font-semibold tabular-nums ${
+                assessmentPassed ? 'text-success' : 'text-error'
+              }`}
+            >
               {scoreFormat.format(Number(assessment.score_percentage ?? 0))}%
             </span>
           </div>
-          <p className="text-xs text-success mt-1 capitalize">
+          <p
+            className={`text-xs mt-1 ${
+              assessmentPassed ? 'text-success' : 'text-error'
+            }`}
+          >
             {assessment.difficulty} · {assessment.correct_answers}/
-            {assessment.total_questions} correct
+            {assessment.total_questions} correct ·{' '}
+            {assessmentPassed
+              ? 'Passed'
+              : `Not passed (needs ${passThreshold}%)`}
           </p>
           <Link
             to={`/assessments/attempts/${assessment.id}/result`}
-            className="inline-block mt-2 text-xs font-medium text-success hover:underline"
+            className={`inline-block mt-2 text-xs font-medium hover:underline ${
+              assessmentPassed ? 'text-success' : 'text-error'
+            }`}
           >
             Review result
           </Link>
         </div>
+      )}
+
+      {!verified && (
+        <Link
+          to={`/assessments/${skill.skill_id}`}
+          className="mt-3 text-sm font-medium text-accent hover:underline"
+        >
+          {assessment && !assessmentPassed
+            ? 'Retake assessment to verify'
+            : 'Verify with assessment'}
+        </Link>
       )}
 
       <div className="mt-auto pt-4 flex gap-2">

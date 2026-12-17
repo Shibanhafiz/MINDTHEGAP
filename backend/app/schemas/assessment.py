@@ -40,12 +40,14 @@ class AssessmentSkillSummary(BaseModel):
 
 class AssessmentCatalogueResponse(BaseModel):
     questions_per_attempt: int
+    pass_threshold: float = 60.0
     skills: list[AssessmentSkillSummary]
 
 
 class AssessmentDetailResponse(AssessmentSkillSummary):
     description: str | None = None
     questions_per_attempt: int
+    pass_threshold: float = 60.0
 
 
 class AttemptOptionResponse(BaseModel):
@@ -95,6 +97,8 @@ class AssessmentSubmitResponse(BaseModel):
     score_percentage: float
     submitted_at: datetime
     time_taken_seconds: int
+    passed: bool
+    pass_threshold: float
 
 
 class AttemptHistoryItem(BaseModel):
@@ -110,6 +114,7 @@ class AttemptHistoryItem(BaseModel):
     started_at: datetime
     submitted_at: datetime | None = None
     time_taken_seconds: int | None = None
+    passed: bool | None = None
 
 
 class AttemptHistoryResponse(BaseModel):
@@ -117,6 +122,7 @@ class AttemptHistoryResponse(BaseModel):
     total: int
     limit: int
     offset: int
+    pass_threshold: float = 60.0
 
 
 class ResultOptionResponse(BaseModel):
@@ -151,4 +157,6 @@ class AttemptResultResponse(BaseModel):
     started_at: datetime
     submitted_at: datetime
     time_taken_seconds: int
+    passed: bool
+    pass_threshold: float
     questions: list[ResultQuestionResponse]

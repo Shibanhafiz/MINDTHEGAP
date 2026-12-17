@@ -3,6 +3,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Career } from '../pages/Career';
 import { CareerAnalysisDetail } from '../pages/CareerAnalysisDetail';
+import { API_BASE_URL } from '../lib/api';
 
 const fetchMock = vi.fn();
 function jsonResponse(body: unknown, status = 200, ok = true): Response {
@@ -40,7 +41,7 @@ describe('Career gap analysis', () => {
     fireEvent.change(screen.getByLabelText('Job title (optional)'), { target: { value: 'Junior Dev' } });
     fireEvent.change(screen.getByLabelText('Job description'), { target: { value: 'Need Python and FastAPI. Nice to have Docker.' } });
     fireEvent.click(screen.getByRole('button', { name: 'Analyze gap' }));
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('http://localhost:8000/api/v1/gap-analysis/analyze', expect.objectContaining({ method: 'POST' })));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(`${API_BASE_URL}/api/v1/gap-analysis/analyze`, expect.objectContaining({ method: 'POST' })));
   });
 
   it('shows validation error for short description', async () => {

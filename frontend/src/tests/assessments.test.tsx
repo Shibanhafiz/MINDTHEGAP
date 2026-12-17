@@ -15,6 +15,7 @@ function jsonResponse(body: unknown, status = 200, ok = true): Response {
 
 const catalogue = {
   questions_per_attempt: 3,
+  pass_threshold: 60,
   skills: [
     {
       skill_id: 'skill-1',
@@ -45,6 +46,7 @@ const detail = {
   category_name: 'Programming Languages',
   description: 'Core Python language knowledge.',
   questions_per_attempt: 3,
+  pass_threshold: 60,
   difficulties: catalogue.skills[0].difficulties,
 };
 
@@ -193,6 +195,7 @@ describe('Assessment catalogue', () => {
     expect(
       screen.getByText('1 question available'),
     ).toBeDefined();
+    expect(screen.getByText(/a score of 60% or more passes/)).toBeDefined();
     expect(screen.getByRole('link', { name: 'Attempt history' })).toBeDefined();
   });
 
@@ -257,6 +260,7 @@ describe('Assessment instructions', () => {
     );
 
     expect(await screen.findByText('Core Python language knowledge.')).toBeDefined();
+    expect(screen.getByText(/Score at least 60% to pass/)).toBeDefined();
     const startButtons = screen.getAllByRole('button', { name: 'Start' });
     expect(startButtons).toHaveLength(3);
     fireEvent.click(startButtons[0]);
@@ -437,13 +441,43 @@ describe('Assessment result', () => {
     expect(screen.getByText('Basic arithmetic gives four.')).toBeDefined();
     expect(screen.getByText('1m 5s')).toBeDefined();
     expect(screen.getByRole('link', { name: 'Retake assessment' })).toBeDefined();
+    expect(screen.getByText('Not passed yet · pass mark 60%')).toBeDefined();
+    expect(screen.getByText(/Your skills profile was not changed/)).toBeDefined();
+  });
+
+  it('shows a passing result and links to verified skills', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse({
+        ...result,
+        score_percentage: 66.67,
+        correct_answers: 2,
+        passed: true,
+        pass_threshold: 60,
+      }),
+    );
+    render(
+      <MemoryRouter initialEntries={['/assessments/attempts/attempt-1/result']}>
+        <Routes>
+          <Route
+            path="/assessments/attempts/:attemptId/result"
+            element={<AssessmentResultPage />}
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('66.67%')).toBeDefined();
+    expect(screen.getByText('Passed · pass mark 60%')).toBeDefined();
+    expect(screen.getByText(/assessment-verified record on your skills profile/)).toBeDefined();
+    const link = screen.getByRole('link', { name: 'View verified skills' });
+    expect(link.getAttribute('href')).toBe('/skills');
   });
 });
 
 describe('Assessment history', () => {
   it('paginates attempts and links to the correct target', async () => {
     fetchMock.mockImplementation((url: string) => {
-      const parsed = new URL(url);
+      const parsed = new URL(url, 'http://localhost');
       const offset = Number(parsed.searchParams.get('offset') ?? 0);
       return Promise.resolve(jsonResponse(historyPage(offset)));
     });
@@ -458,6 +492,8 @@ describe('Assessment history', () => {
 
     expect(await screen.findByText('Page 1 of 2 · 12 attempts')).toBeDefined();
     expect(screen.getByRole('link', { name: 'Resume' })).toBeDefined();
+    expect(screen.getAllByText('Passed').length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/pass mark 60%/).length).toBeGreaterThan(0);
 
     fireEvent.click(screen.getByRole('button', { name: 'Next' }));
     expect(await screen.findByText('Page 2 of 2 · 12 attempts')).toBeDefined();

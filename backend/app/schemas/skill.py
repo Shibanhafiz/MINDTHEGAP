@@ -39,6 +39,9 @@ class CatalogueResponse(BaseModel):
 
 
 class SkillCreate(BaseModel):
+    # Verification metadata is server-controlled; reject clients trying to set it.
+    model_config = ConfigDict(extra="forbid")
+
     skill_id: str
     proficiency_level: str
     acquisition_source: str
@@ -95,6 +98,8 @@ class SkillCreate(BaseModel):
 
 
 class SkillUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     proficiency_level: str | None = None
     acquisition_source: str | None = None
     years_of_experience: float | None = None
@@ -154,6 +159,10 @@ class SkillResponse(BaseModel):
     years_of_experience: float | None = None
     evidence_url: str | None = None
     notes: str | None = None
+    evidence_type: str | None = None
+    source: str | None = None
+    confidence: int | None = None
+    verified: bool = False
     created_at: datetime
     updated_at: datetime
 

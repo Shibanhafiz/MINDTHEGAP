@@ -1,3 +1,4 @@
+from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -5,6 +6,9 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user, get_db_session, require_admin, require_csrf
 from app.schemas.opportunity import (
+    EXPERIENCE_LEVEL_PATTERN,
+    OPPORTUNITY_TYPE_PATTERN,
+    WORK_MODE_PATTERN,
     OpportunityCreateRequest,
     OpportunityListResponse,
     OpportunityResponse,
@@ -27,11 +31,13 @@ def browse_opportunities(
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     q: str | None = Query(default=None, max_length=100),
-    opportunity_type: str | None = Query(default=None, pattern="^(internship|job|entry_level)$"),
+    opportunity_type: str | None = Query(default=None, pattern=OPPORTUNITY_TYPE_PATTERN),
     location: str | None = Query(default=None, max_length=100),
-    experience_level: str | None = Query(default=None, pattern="^(entry|junior|mid|senior|any)$"),
+    experience_level: str | None = Query(default=None, pattern=EXPERIENCE_LEVEL_PATTERN),
+    work_mode: str | None = Query(default=None, pattern=WORK_MODE_PATTERN),
+    sort: Literal["newest", "relevance"] = "newest",
     session: Session = Depends(get_db_session),
-    _user=Depends(get_current_user),
+    user=Depends(get_current_user),
 ):
     return list_opportunities(
         session,
@@ -41,8 +47,11 @@ def browse_opportunities(
         opportunity_type=opportunity_type,
         location=location,
         experience_level=experience_level,
+        work_mode=work_mode,
         published_only=True,
         include_inactive=False,
+        user_id=user.id,
+        sort=sort,
     )
 
 
@@ -51,9 +60,10 @@ def admin_list_opportunities(
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     q: str | None = Query(default=None, max_length=100),
-    opportunity_type: str | None = Query(default=None, pattern="^(internship|job|entry_level)$"),
+    opportunity_type: str | None = Query(default=None, pattern=OPPORTUNITY_TYPE_PATTERN),
     location: str | None = Query(default=None, max_length=100),
-    experience_level: str | None = Query(default=None, pattern="^(entry|junior|mid|senior|any)$"),
+    experience_level: str | None = Query(default=None, pattern=EXPERIENCE_LEVEL_PATTERN),
+    work_mode: str | None = Query(default=None, pattern=WORK_MODE_PATTERN),
     include_inactive: bool = False,
     session: Session = Depends(get_db_session),
 ):
@@ -65,6 +75,7 @@ def admin_list_opportunities(
         opportunity_type=opportunity_type,
         location=location,
         experience_level=experience_level,
+        work_mode=work_mode,
         published_only=False,
         include_inactive=include_inactive,
     )
@@ -74,10 +85,10 @@ def admin_list_opportunities(
 def get_opportunity_detail(
     opportunity_id: UUID,
     session: Session = Depends(get_db_session),
-    _user=Depends(get_current_user),
+    user=Depends(get_current_user),
 ):
     try:
-        return get_opportunity(session, opportunity_id, published_only=True)
+        return get_opportunity(session, opportunity_id, published_only=True, user_id=user.id)
     except OpportunityNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
 

@@ -94,6 +94,8 @@ All student skill endpoints require authentication; the catalogue is public. Mut
 
 Values: proficiency `beginner|intermediate|advanced`; acquisition `academic|self_learning|project|internship|certification|other`. Duplicate `(user_id, skill_id)` returns 409, unknown records 404, invalid input 422. Ownership is enforced in every query; no user id is accepted from the client. Catalogue seeding is a local command (`python seed_skills.py`), not an API operation.
 
+Evidence metadata (Phase 14): responses also include `evidence_type` (`assessment_verified` or null), `source` (e.g. `assessment:intermediate`), `confidence` (0–100 or null) and `verified` (boolean shorthand for `evidence_type == "assessment_verified"`). Self-declared skills stay self-declared (`verified: false`) and are never auto-verified from GitHub. `POST`/`PATCH` bodies reject verification fields (`evidence_type`, `source`, `confidence`, `verified`) with `422` (`extra="forbid"`); verification can only be earned by passing an assessment (section 5).
+
 ## 5. Assessments (`[COMPLETED]` — Phase 5)
 
 The catalogue and skill detail are public. Attempts, answers, submission, results and history require authentication. Mutations require CSRF. A user can have at most one in-progress attempt per skill and difficulty; starting the same combination again resumes it.
@@ -117,6 +119,8 @@ Behaviour:
 - In-progress answers can be changed. A submitted attempt is immutable: further answer changes and re-submission return `409`.
 - Ownership failures return `404`; a question or option that does not belong to the attempt/question returns `400`; requesting a result before submission or starting an unavailable difficulty returns `409`; invalid difficulty values return `422`.
 - Question bank seeding: `python seed_assessments.py` from `backend/` (idempotent; 72 questions across 8 catalogue skills, 3 difficulties per skill and 3 questions per difficulty). It never overwrites existing questions or attempts.
+- Passing rule (Phase 14): `pass_threshold` is `60.0` in the catalogue, skill detail, submit response, result response, and history response. `passed` is derived deterministically server-side as `score_percentage >= 60.0` for submitted attempts (including historical attempts; no stored pass column exists) and is `null` for in-progress attempts. The client never supplies a score, pass flag, or verification state.
+- Assessment-gated verification: when a submitted attempt passes, the server upserts the user's `UserSkill` for that skill in the same transaction. An existing row keeps its declared `proficiency_level`, `acquisition_source`, `years_of_experience`, `evidence_url` and `notes`, and only upgrades `evidence_type` to `assessment_verified`, `source` to `assessment:<difficulty>` and `confidence` to `round(score)` when the new evidence is stronger (higher confidence, or equal confidence with higher difficulty). If no profile row exists, one is created with proficiency = passed difficulty. A failed attempt leaves the profile unchanged, and a previously verified row is never downgraded.
 
 ## 6. Other implemented endpoints
 
@@ -285,15 +289,27 @@ All admin endpoints require an authenticated admin role (`user_roles.role == "ad
 | POST | `/api/v1/admin/assessment-questions` | Create question + options (exactly one correct option). |
 | PATCH | `/api/v1/admin/assessment-questions/{question_id}` | Update question fields; option replacement blocked when answers exist. |
 
-### Opportunities
+### Opportunities (`[EXTENDED]` - Phase 14)
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/api/v1/opportunities?q=&opportunity_type=&location=&experience_level=&limit=&offset=` | Authenticated browse of published+active opportunities. |
-| GET | `/api/v1/opportunities/{opportunity_id}` | Authenticated detail (published+active only). |
-| GET | `/api/v1/opportunities/admin...` | Admin list/detail including drafts/archived. |
+| GET | `/api/v1/opportunities?q=&opportunity_type=&location=&experience_level=&work_mode=&sort=&limit=&offset=` | Authenticated browse of published+active opportunities (`sort=newest` default or `sort=relevance`). |
+| GET | `/api/v1/opportunities/{opportunity_id}` | Authenticated detail (published+active only), including personal `relevance`. |
+| GET | `/api/v1/opportunities/admin?q=&opportunity_type=&location=&experience_level=&work_mode=&include_inactive=&limit=&offset=` | Admin list including drafts/archived (`relevance` is always `null`). |
+| GET | `/api/v1/opportunities/admin/{opportunity_id}` | Admin detail including drafts/archived (`relevance` is always `null`). |
 | POST | `/api/v1/opportunities` | Admin create (validated http/https URL, deadline, skills). |
 | PATCH | `/api/v1/opportunities/{opportunity_id}` | Admin update/publish/unpublish/archive. |
 | DELETE | `/api/v1/opportunities/{opportunity_id}` | Admin delete. |
+
+Phase 14 extensions:
+- `opportunity_type`: `internship|job|entry_level|student_program|hackathon|competition|training`.
+- `work_mode`: nullable `remote|hybrid|onsite`; `eligibility`: optional free-text eligibility note (trimmed, length-limited).
+- `q` matches title, company, description, location, eligibility, and required/preferred skill text. `work_mode` filters exactly.
+- Relevance (`relevance` on browse/detail responses; null in admin responses): deterministic, rule-based fit computed only from the authenticated user's own evidence — passed assessments (`assessment_verified`), self-declared `UserSkill` rows (`declared`), and GitHub-detected catalogue skills (`github_detected`). Each matched skill lists its distinct evidence kinds; GitHub or declared evidence is never reported as assessment-verified.
+  - `level`: `strong` when `match_score >= 70`, `moderate` when `>= 40`, `limited` when `< 40`, `unscored` when the listing has no required skills (`match_score` is null).
+  - `match_score`: rounded percentage of required skills with at least one evidence kind.
+  - `matched_required` / `matched_preferred`: `{skill_name, evidence[]}`; `missing_required` / `missing_preferred`: skill names with no evidence; `summary`: human-readable sentence with separate verified / self-declared-only / GitHub-only counts.
+  - `sort=relevance` orders by score descending (unscored last), then newest. No generative AI, no fabricated matches.
+- The database is never seeded with invented opportunities; an empty database returns an empty list and the UI shows an honest empty state.
 
 ### Reports
 | Method | Path | Purpose |
@@ -305,17 +321,31 @@ All admin endpoints require an authenticated admin role (`user_roles.role == "ad
 
 Validation/safety: opportunity URLs must be http/https; report text length-limited; ownership/role enforced server-side; no invented job openings (admin-managed listings; demo content must be labeled).
 
-## 10. Planned endpoints (remaining phases)
+## 10. Learning roadmaps (`[COMPLETED]` - Phase 14)
 
-### Roadmaps (Phases 9-10) (`[PLANNED]`)
-- `GET /api/v1/roadmaps`, `POST /api/v1/roadmaps`.
-- `GET /api/v1/roadmaps/{id}/items`, `PATCH /api/v1/roadmap-items/{id}`.
+Deterministic, rule-based roadmap generation from an owned gap analysis. No generative AI or external course/application links are produced. All endpoints require authentication; mutating endpoints require CSRF. Ownership is enforced by `user_id` from the verified session; non-owned records return `404`. Request bodies use `extra="forbid"`.
 
-### Future admin work beyond Phase 8 (`[PLANNED]`)
-- `GET /api/v1/opportunities`.
-- No additional admin endpoints are planned; assessment question management and opportunities are implemented under `/api/v1/admin` and `/api/v1/opportunities`.
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/api/v1/roadmaps` | List the current user's roadmaps (newest first) with progress summaries. |
+| POST | `/api/v1/roadmaps` | Body `{gap_analysis_id?}`. Generates a roadmap from an owned gap analysis (default: latest). Returns `201` when created, `200` when an existing roadmap for that `(user, gap_analysis)` is refreshed in place. |
+| GET | `/api/v1/roadmaps/{roadmap_id}` | Roadmap detail with ordered items. |
+| POST | `/api/v1/roadmaps/{roadmap_id}/refresh` | Recompute items from the linked gap analysis and current evidence. Returns `409` if the linked gap analysis was deleted. |
+| GET | `/api/v1/roadmaps/{roadmap_id}/items` | Ordered items for an owned roadmap. |
+| PATCH | `/api/v1/roadmap-items/{item_id}` | Body `{is_completed}` only. Sets/clears completion and `completed_at`. |
 
-Note: Phase 9+ endpoints above remain planned. Phase 7 JD analysis endpoints live under `/api/v1/gap-analysis/*`; Phase 8 admin/opportunities/report endpoints are implemented and documented in section 9.
+Generation and refresh rules:
+- Items are derived from the gap analysis snapshot combined with current evidence (the same `evaluate_gap_skills` rules as section 8: `matched` = submitted assessment evidence, `partial` = declared and/or GitHub evidence without assessment, `missing` = no evidence). Existing gap-analysis status and recommendation rules are unchanged.
+- One item per gap skill, ordered: required-missing (`type=learning`, `priority=high`, milestone `Required skills`) → required-partial (`type=verification`, `priority=high`) → preferred-missing (`type=learning`, `priority=medium`, milestone `Preferred skills`) → preferred-partial (`type=verification`, `priority=low`).
+- Each item exposes `skill_id`, `skill_name`, `requirement_type`, `priority`, `title`, `description`, `why_it_matters`, `recommended_action`, `order_index`, `is_completed`, `completed_at`.
+- Refreshing is idempotent and never duplicates `(skill_id, type)` items. Completion state (`is_completed`, `completed_at`) is preserved for matching items; obsolete uncompleted items are removed; obsolete completed items are retained as history with `milestone="Completed earlier"` appended after open items.
+- Roadmap progress summary fields: `total_items`, `completed_items`, `progress_percentage` (integer 0–100, 0 when no items).
+- Deleting a gap analysis sets `roadmaps.gap_analysis_id` to null (SQLite test parity: explicit update as well as FK `ON DELETE SET NULL`). Refreshing such a roadmap returns `409`.
+- Unknown gap analysis or roadmap/item ids return `404`; invalid bodies return `422`.
+
+## 11. Planned endpoints
+
+No additional roadmap, opportunity, or admin endpoints are planned beyond those implemented in sections 9-10. Deployment/release work remains tracked in `docs/IMPLEMENTATION_PLAN.md`.
 
 ---
 

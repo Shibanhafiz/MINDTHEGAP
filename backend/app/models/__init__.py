@@ -21,6 +21,7 @@ from .job_description import JobDescription
 from .gap_analysis import GapAnalysis
 from .opportunity import Opportunity
 from .report import Report
+from .roadmap import Roadmap, RoadmapItem
 
 __all__ = [
     "Base",
@@ -45,4 +46,6 @@ __all__ = [
     "GapAnalysis",
     "Opportunity",
     "Report",
+    "Roadmap",
+    "RoadmapItem",
 ]

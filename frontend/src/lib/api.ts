@@ -1,7 +1,6 @@
-// Same-origin by default in production (Vercel proxies /api/* to the backend).
-// In local dev, default to the local backend unless VITE_API_BASE_URL is set.
-const configuredBaseUrl =
-  import.meta.env.VITE_API_BASE_URL ?? (import.meta.env.DEV ? 'http://localhost:8000' : '');
+// Same-origin by default (Vercel proxies /api/* in production; Vite proxies in dev).
+// Set VITE_API_BASE_URL only when calling a backend on a different origin.
+const configuredBaseUrl = import.meta.env.VITE_API_BASE_URL ?? '';
 export const API_BASE_URL = configuredBaseUrl.replace(/\/+$/, '');
 
 const CSRF_COOKIE_NAME = 'mtg_csrf_token';

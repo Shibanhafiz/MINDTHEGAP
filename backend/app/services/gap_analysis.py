@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
@@ -14,6 +14,7 @@ from app.models import (
     JobDescription,
     RepositoryAnalysis,
     RepositoryTechnology,
+    Roadmap,
     Skill,
     SkillCategory,
     UserSkill,
@@ -114,6 +115,7 @@ def _declared_skill_evidence(session: Session, user_id, skill_ids: list[uuid.UUI
         result[str(user_skill.skill_id)] = {
             "proficiency_level": user_skill.proficiency_level,
             "acquisition_source": user_skill.acquisition_source,
+            "evidence_type": user_skill.evidence_type,
         }
     return result
 
@@ -158,11 +160,18 @@ def _status_and_explanation(req_type: str, declared: dict | None, assessment: di
             detail=f"Latest submitted score {score_text} ({assessment['latest_correct']}/{assessment['latest_total']}); {assessment['attempt_count']} submitted attempt(s).",
         ))
     if declared:
-        evidence.append(EvidenceItem(
-            kind="declared_skill",
-            label="Declared skill",
-            detail=f"Self-declared as {declared['proficiency_level']} ({declared['acquisition_source']}). This is not independently verified.",
-        ))
+        if declared.get("evidence_type") == "assessment_verified":
+            evidence.append(EvidenceItem(
+                kind="declared_skill",
+                label="Assessment-verified skill record",
+                detail=f"Saved as {declared['proficiency_level']} ({declared['acquisition_source']}) and verified through a passed assessment.",
+            ))
+        else:
+            evidence.append(EvidenceItem(
+                kind="declared_skill",
+                label="Declared skill",
+                detail=f"Self-declared as {declared['proficiency_level']} ({declared['acquisition_source']}). This is not independently verified.",
+            ))
     for item in github:
         evidence.append(EvidenceItem(
             kind="github_repository",
@@ -192,48 +201,49 @@ def _status_and_explanation(req_type: str, declared: dict | None, assessment: di
         explanation = f"No declared skill, assessment evidence, or GitHub repository evidence was found for this {required_text} skill."
         action = "Learn this skill first, then add it to your profile and take an assessment."
     return status, explanation, evidence, action
-def create_gap_analysis(session: Session, user_id, payload) -> GapAnalysisDetail:
-    raw_text = (payload.raw_text or "").strip()
-    if len(raw_text) < MIN_RAW_TEXT:
-        raise GapAnalysisValidationError("Job description is too short. Please provide at least 20 characters.")
-    if len(raw_text) > MAX_RAW_TEXT:
-        raise GapAnalysisValidationError("Job description is too long. Please keep it under 20,000 characters.")
 
-    title = _clean_optional(payload.title, 200)
-    company = _clean_optional(payload.company, 200)
 
-    extraction = extract_skills_from_text(session, raw_text)
-    required = extraction["required"]
-    preferred = extraction["preferred"]
-    all_rows = required + preferred
-    skill_ids = [uuid.UUID(item["skill_id"]) for item in all_rows]
+def evaluate_gap_skills(
+    session: Session,
+    user_id,
+    required_items: list[dict],
+    preferred_items: list[dict],
+) -> list[GapSkillResult]:
+    """Evaluate stored gap-analysis skill lists against current user evidence.
 
+    Uses the exact same status rules as gap-analysis creation: matched = any
+    submitted assessment evidence, partial = declared and/or GitHub evidence
+    without an assessment, missing = no evidence.
+    """
+    paired = [(item, "required") for item in required_items] + [
+        (item, "preferred") for item in preferred_items
+    ]
+    skill_ids = [uuid.UUID(str(item["skill_id"])) for item, _ in paired]
     declared = _declared_skill_evidence(session, user_id, skill_ids)
     assessments = _assessment_evidence(session, user_id, skill_ids)
     github = _github_evidence(session, user_id, skill_ids)
-
-    skill_results: list[GapSkillResult] = []
-    for item in all_rows:
-        sid = item["skill_id"]
+    results: list[GapSkillResult] = []
+    for item, req_type in paired:
+        sid = str(item["skill_id"])
         status, explanation, evidence, action = _status_and_explanation(
-            item["requirement_type"], declared.get(sid), assessments.get(sid), github.get(sid, [])
+            req_type, declared.get(sid), assessments.get(sid), github.get(sid, [])
         )
-        skill_results.append(GapSkillResult(
+        results.append(GapSkillResult(
             skill_id=sid,
             skill_name=item["skill_name"],
             category_name=item.get("category_name"),
-            requirement_type=item["requirement_type"],
+            requirement_type=req_type,
             status=status,
             explanation=explanation,
             matched_text=item.get("matched_text"),
             evidence=evidence,
             recommended_action=action,
         ))
+    return results
 
-    matched = sum(1 for r in skill_results if r.status == "matched")
-    partial = sum(1 for r in skill_results if r.status == "partial")
-    missing = sum(1 for r in skill_results if r.status == "missing")
 
+def build_recommendations(skill_results: list[GapSkillResult]) -> list[RecommendationItem]:
+    """Order gaps: required-missing, required-partial, preferred-missing, preferred-partial."""
     recommendations: list[RecommendationItem] = []
     priority = 1
     for r in skill_results:
@@ -252,6 +262,29 @@ def create_gap_analysis(session: Session, user_id, payload) -> GapAnalysisDetail
         if r.requirement_type == "preferred" and r.status == "partial":
             recommendations.append(RecommendationItem(priority=priority, skill_name=r.skill_name, requirement_type=r.requirement_type, reason="Preferred by the job description with partial evidence.", action=r.recommended_action or "Strengthen evidence when possible."))
             priority += 1
+    return recommendations
+
+
+def create_gap_analysis(session: Session, user_id, payload) -> GapAnalysisDetail:
+    raw_text = (payload.raw_text or "").strip()
+    if len(raw_text) < MIN_RAW_TEXT:
+        raise GapAnalysisValidationError("Job description is too short. Please provide at least 20 characters.")
+    if len(raw_text) > MAX_RAW_TEXT:
+        raise GapAnalysisValidationError("Job description is too long. Please keep it under 20,000 characters.")
+
+    title = _clean_optional(payload.title, 200)
+    company = _clean_optional(payload.company, 200)
+
+    extraction = extract_skills_from_text(session, raw_text)
+    required = extraction["required"]
+    preferred = extraction["preferred"]
+    skill_results = evaluate_gap_skills(session, user_id, required, preferred)
+
+    matched = sum(1 for r in skill_results if r.status == "matched")
+    partial = sum(1 for r in skill_results if r.status == "partial")
+    missing = sum(1 for r in skill_results if r.status == "missing")
+
+    recommendations = build_recommendations(skill_results)
 
     jd = JobDescription(
         user_id=user_id,
@@ -344,12 +377,19 @@ def get_gap_analysis(session: Session, user_id, analysis_id: str) -> GapAnalysis
             "Only skills present in the submitted job description can be extracted.",
             "Repository evidence is not proof of individual authorship or practical proficiency.",
             "Self-declared skills are not independently verified unless supported by assessments or other evidence.",
-            "Assessment results are shown as evidence and do not automatically change your saved skill proficiency.",
+            "Passing an assessment can add an assessment-verified skill record or verification metadata, but it never overwrites the self-declared proficiency, source, or notes of an existing skill.",
         ],
     )
 
 
 def delete_gap_analysis(session: Session, user_id, analysis_id: str) -> None:
     analysis, jd = _get_owned(session, user_id, analysis_id)
+    # Mirror the FK's ON DELETE SET NULL explicitly so behaviour is identical
+    # on databases that do not enforce foreign keys by default (e.g. SQLite).
+    session.execute(
+        update(Roadmap)
+        .where(Roadmap.gap_analysis_id == analysis.id)
+        .values(gap_analysis_id=None)
+    )
     session.delete(jd)  # cascades to gap_analyses
     session.commit()

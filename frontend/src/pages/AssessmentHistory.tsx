@@ -102,6 +102,11 @@ export const AssessmentHistory = () => {
             <ul className="divide-y divide-slate-100">
               {data.items.map((item) => {
                 const submitted = item.status === 'submitted';
+                const passThreshold = data.pass_threshold ?? 60;
+                const passed =
+                  item.passed ??
+                  (item.score_percentage != null &&
+                    item.score_percentage >= passThreshold);
                 const target = submitted
                   ? `/assessments/attempts/${item.id}/result`
                   : `/assessments/attempts/${item.id}`;
@@ -128,6 +133,17 @@ export const AssessmentHistory = () => {
                         >
                           {submitted ? 'Submitted' : 'In progress'}
                         </span>
+                        {submitted && (
+                          <span
+                            className={`inline-flex items-center px-2.5 py-0.5 rounded text-xs font-medium ${
+                              passed
+                                ? 'bg-accent-light text-accent-hover'
+                                : 'bg-error-light text-error'
+                            }`}
+                          >
+                            {passed ? 'Passed' : 'Not passed'}
+                          </span>
+                        )}
                       </div>
                       <p className="text-xs text-muted mt-1">
                         {submitted ? 'Submitted' : 'Started'}{' '}
@@ -148,7 +164,7 @@ export const AssessmentHistory = () => {
                         </p>
                         <p className="text-xs text-muted">
                           {submitted
-                            ? `${item.correct_answers}/${item.total_questions} correct`
+                            ? `${item.correct_answers}/${item.total_questions} correct · pass mark ${passThreshold}%`
                             : 'Resume to finish'}
                         </p>
                       </div>

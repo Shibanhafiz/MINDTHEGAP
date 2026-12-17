@@ -14,6 +14,7 @@ from app.models import (
     AssessmentQuestion,
     Skill,
     SkillCategory,
+    UserSkill,
 )
 from app.schemas.assessment import (
     AnswerSavedResponse,
@@ -34,6 +35,14 @@ from app.schemas.assessment import (
 
 QUESTIONS_PER_ATTEMPT = 3
 DIFFICULTIES = ("beginner", "intermediate", "advanced")
+# Deterministic pass threshold used for assessment-gated skill verification.
+# An attempt passes when its server-computed score is at least this percentage.
+ASSESSMENT_PASS_THRESHOLD = 60.0
+_DIFFICULTY_RANK = {"beginner": 1, "intermediate": 2, "advanced": 3}
+
+
+def is_passing_score(score: float | None) -> bool:
+    return score is not None and score >= ASSESSMENT_PASS_THRESHOLD
 
 
 class AssessmentNotFoundError(AppError):
@@ -146,7 +155,9 @@ def get_catalogue(session: Session) -> AssessmentCatalogueResponse:
     skill_ids = list(rows)
     if not skill_ids:
         return AssessmentCatalogueResponse(
-            questions_per_attempt=QUESTIONS_PER_ATTEMPT, skills=[]
+            questions_per_attempt=QUESTIONS_PER_ATTEMPT,
+            pass_threshold=ASSESSMENT_PASS_THRESHOLD,
+            skills=[],
         )
 
     skills = session.execute(
@@ -173,7 +184,9 @@ def get_catalogue(session: Session) -> AssessmentCatalogueResponse:
         )
 
     return AssessmentCatalogueResponse(
-        questions_per_attempt=QUESTIONS_PER_ATTEMPT, skills=summaries
+        questions_per_attempt=QUESTIONS_PER_ATTEMPT,
+        pass_threshold=ASSESSMENT_PASS_THRESHOLD,
+        skills=summaries,
     )
 
 
@@ -190,6 +203,7 @@ def get_skill_assessment(session: Session, skill_id: str) -> AssessmentDetailRes
         category_name=category_name or skill.category,
         description=skill.description,
         questions_per_attempt=QUESTIONS_PER_ATTEMPT,
+        pass_threshold=ASSESSMENT_PASS_THRESHOLD,
         difficulties=_difficulty_entries(counts),
     )
 
@@ -420,6 +434,76 @@ def save_answer(
     )
 
 
+def _upgrade_verification(
+    record: UserSkill, difficulty: str, score: float
+) -> None:
+    """Apply assessment-verified metadata without touching self-declared fields."""
+    confidence = int(round(score))
+    source = f"assessment:{difficulty}"
+    if record.evidence_type == "assessment_verified" and record.confidence is not None:
+        current_difficulty = (
+            record.source.split(":", 1)[1]
+            if record.source and record.source.startswith("assessment:")
+            else ""
+        )
+        current_rank = _DIFFICULTY_RANK.get(current_difficulty, 0)
+        new_rank = _DIFFICULTY_RANK.get(difficulty, 0)
+        if confidence < record.confidence:
+            return
+        if confidence == record.confidence and new_rank <= current_rank:
+            return
+    record.evidence_type = "assessment_verified"
+    record.source = source
+    record.confidence = confidence
+
+
+def _apply_assessment_verification(
+    session: Session, user_id, skill_id: uuid.UUID, difficulty: str, score: float
+) -> None:
+    """Record verified evidence after a passed attempt.
+
+    If the skill is already on the profile, only verification metadata changes;
+    the learner's declared proficiency, source, years, URL and notes are kept.
+    If it is not on the profile, a record is added using the passed difficulty
+    as the proficiency level.
+    """
+    existing = session.scalar(
+        select(UserSkill)
+        .where(UserSkill.user_id == user_id, UserSkill.skill_id == skill_id)
+        .with_for_update()
+    )
+    if existing is not None:
+        _upgrade_verification(existing, difficulty, score)
+        return
+
+    try:
+        with session.begin_nested():
+            session.add(
+                UserSkill(
+                    user_id=user_id,
+                    skill_id=skill_id,
+                    proficiency_level=difficulty,
+                    acquisition_source="other",
+                    evidence_type="assessment_verified",
+                    source=f"assessment:{difficulty}",
+                    confidence=int(round(score)),
+                )
+            )
+            session.flush()
+        return
+    except IntegrityError:
+        # A concurrent submission created the profile record first. Upgrade that
+        # row instead of failing the submission (and never create a duplicate).
+        existing = session.scalar(
+            select(UserSkill)
+            .where(UserSkill.user_id == user_id, UserSkill.skill_id == skill_id)
+            .with_for_update()
+        )
+        if existing is None:
+            raise
+    _upgrade_verification(existing, difficulty, score)
+
+
 def submit_attempt(
     session: Session, user_id, attempt_id: uuid.UUID
 ) -> AssessmentSubmitResponse:
@@ -474,6 +558,11 @@ def submit_attempt(
     attempt.score_percentage = score
     attempt.submitted_at = now
     attempt.time_taken_seconds = elapsed
+    passed = is_passing_score(score)
+    if passed:
+        _apply_assessment_verification(
+            session, user_id, attempt.skill_id, attempt.difficulty, score
+        )
     session.commit()
 
     return AssessmentSubmitResponse(
@@ -484,6 +573,8 @@ def submit_attempt(
         score_percentage=score,
         submitted_at=now,
         time_taken_seconds=elapsed,
+        passed=passed,
+        pass_threshold=ASSESSMENT_PASS_THRESHOLD,
     )
 
 
@@ -519,11 +610,20 @@ def list_attempts(
             started_at=attempt.started_at,
             submitted_at=attempt.submitted_at,
             time_taken_seconds=attempt.time_taken_seconds,
+            passed=(
+                is_passing_score(attempt.score_percentage)
+                if attempt.status == "submitted"
+                else None
+            ),
         )
         for attempt, skill_name, category_name in rows
     ]
     return AttemptHistoryResponse(
-        items=items, total=total or 0, limit=limit, offset=offset
+        items=items,
+        total=total or 0,
+        limit=limit,
+        offset=offset,
+        pass_threshold=ASSESSMENT_PASS_THRESHOLD,
     )
 
 
@@ -591,5 +691,7 @@ def get_result(
         started_at=attempt.started_at,
         submitted_at=attempt.submitted_at,
         time_taken_seconds=attempt.time_taken_seconds or 0,
+        passed=is_passing_score(attempt.score_percentage),
+        pass_threshold=ASSESSMENT_PASS_THRESHOLD,
         questions=questions,
     )

@@ -21,15 +21,16 @@ Work proceeds one phase at a time. Each phase must be verified (tests pass, buil
 | 3.5 | Browser verification and consistency audit | `[COMPLETED]` | Browser-level auth flow verified; role distinction documented and regression-tested; lint warnings resolved |
 | 4 | Skills Management | `[COMPLETED]` | 0003 migration, seed catalogue, skills CRUD/filters/summary API, Skills page |
 | 5 | Practical skill assessments (MCQ) | `[COMPLETED]` | 0004 migration, idempotent 72-question seed, server-scored attempts/results/history, Assessments UI, Skills latest-result display |
-| 6 | GitHub integration and repository analysis | Pending | |
-| 7 | Job description NLP analysis | Pending |
-| 8 | Career gap analysis | Pending |
-| 9 | Personalized learning roadmaps | Pending |
+| 6 | GitHub integration and repository analysis | `[COMPLETED]` | Public-repository analysis only (no GitHub OAuth); migration `0005_github_repositories`; evidence only, never writes `user_skills` |
+| 7 | Job description NLP analysis | `[COMPLETED]` | Deterministic catalogue/alias extraction; migration `0006_gap_analysis_indexes`; saved analyses under `/api/v1/gap-analysis` |
+| 8 | Career gap analysis | `[COMPLETED]` | Gap statuses + ordered recommendations; matched/partial/missing rules documented in API.md section 8 |
+| 9 | Personalized learning roadmaps | `[COMPLETED]` | Implemented in Phase 14: deterministic roadmaps from gap analyses, migration `0009_phase14_roadmaps` |
 | 10 | Dashboard and progress tracking | Pending |
-| 11 | Admin and opportunities | Pending |
+| 11 | Admin and opportunities | `[COMPLETED]` | Admin dashboard, opportunities CRUD, reports; migration `0007_phase8_admin_opp_reports` (opportunities extended in Phase 14, migration `0008`) |
 | 12 | Testing, deployment and documentation | Pending |
+| 14 | Assessment-gated verification, useful opportunities, personalized learning roadmap | `[COMPLETED]` | Pass threshold 60 + verification upsert, evidence-aware opportunity relevance + filters, deterministic roadmap generation/refresh/progress, migrations `0008`/`0009`, full tests/docs |
 
-`[VERIFIED]` Phases 0–5 are implemented and verified. Phase 5 was completed with MCQ assessments only; coding challenges and automatic skill verification remain future work.
+`[VERIFIED]` Phases 0–8, 11 and 14 are implemented and verified. Phase 5 was completed with MCQ assessments only; automatic `assessment_verified` marking of passed skills was added in Phase 14. Coding challenges and deployment (Phase 9/12) remain future work.
 
 ---
 
@@ -81,7 +82,7 @@ Work proceeds one phase at a time. Each phase must be verified (tests pass, buil
 
 ### Phase 5 — Practical skill assessments (`[COMPLETED]`)
 - **Functionality:** MCQ assessments with a curated question bank, catalogue/instructions, authenticated attempt flow, autosaved answers, server-side scoring, result review with explanations, paginated history, and latest-result display on Skills. Fixed 3 questions per attempt across beginner/intermediate/advanced.
-- **Deferred:** coding challenges and test-case evaluation; automatic `assessment_verified` marking of `user_skills` (the latest result is shown without changing saved proficiency).
+- **Deferred:** coding challenges and test-case evaluation. (Automatic `assessment_verified` marking of `user_skills` after a pass was implemented in Phase 14; failed attempts never change the profile, declared fields are preserved, and GitHub detection never verifies skills.)
 - **Files:** `app/models/{assessment_question,assessment_attempt}.py`, `services/assessments.py`, `services/assessment_seed.py`, `api/routes/assessments.py`, `seed_assessments.py`, `tests/test_assessments_api.py`; frontend assessment pages/components/types/tests.
 - **Database:** normalized `assessment_questions`, `assessment_options`, `assessment_attempts`, `assessment_attempt_questions`, `assessment_attempt_answers` (revision `0004_skill_assessments`, replacing empty legacy scaffolding).
 - **API:** `/api/v1/assessments/catalogue`, `/{skill_id}`, `/{skill_id}/start`, `/attempts`, `/attempts/{id}`, `/attempts/{id}/answers`, `/attempts/{id}/submit`, `/attempts/{id}/result`.
@@ -140,6 +141,19 @@ Work proceeds one phase at a time. Each phase must be verified (tests pass, buil
 - **Tests:** rendering with real/mocked API data.
 - **Depends on:** Phases 3-8.
 - **Done when:** no fabricated numbers or fake charts. `[NOT STARTED]`
+
+### Phase 14 - Assessment-gated verification, useful opportunities, and personalized roadmap (`[COMPLETED]`)
+- **Functionality:**
+  - Assessment-gated skill verification: passing threshold `60.0` derived server-side (`score_percentage >= 60.0`); passing attempts upsert `assessment_verified` metadata on `user_skills` in the same transaction (preserving declared fields; never downgrading; failed attempts leave the profile untouched). Skills/assessments UI shows verified vs self-declared badges, pass/fail status, pass mark, and links to verify/retake. Verification fields are rejected from client payloads.
+  - Opportunities: extended types (`internship|job|entry_level|student_program|hackathon|competition|training`), `work_mode`, `eligibility`, filters + `sort=relevance`, deterministic per-user relevance with distinct evidence labels (assessment-verified / self-declared / GitHub-detected), honest empty states (no seeded/fake listings), admin form supports the new fields and admin responses omit relevance.
+  - Learning roadmap: replaces the placeholder page with deterministic generation/refresh from an owned gap analysis (default latest), ordered steps (required-missing → required-partial → preferred-missing → preferred-partial), milestones, priority, why/action text, internal-only links, progress bar, completion toggle persisted via API, preserved completion history, empty/error/retry states, reduced-motion friendly.
+- **Files:** backend `services/assessments.py`, `services/skills.py`, `services/evidence.py`, `services/opportunities.py`, `services/roadmaps.py`, `services/gap_analysis.py`, `models/opportunity.py`, `models/roadmap.py`, `schemas/{assessment,skill,opportunity,roadmap}.py`, `api/routes/{opportunities,roadmaps}.py`, `api/router.py`, migrations `0008_phase14_opportunities.py`, `0009_phase14_roadmaps.py`, tests `test_phase14_{verification,opportunities,roadmaps}.py`; frontend `types/{skills,assessments,opportunity,roadmap}.ts`, `pages/{Skills,Assessments,AssessmentInstructions,AssessmentResult,AssessmentHistory,Opportunities,OpportunityDetail,Roadmap}.tsx`, `pages/admin/AdminOpportunities.tsx`, `components/skills/SkillCard.tsx`, tests `phase14_{opportunities,roadmap}.test.tsx` plus extended `skills.test.tsx`/`assessments.test.tsx`. Also preserves the same-origin `/api` proxy fix (`frontend/src/lib/api.ts`, `frontend/.env.example`) and stale test URL fixes.
+- **Database:** `0008_phase14_opportunities` (widened type check, `work_mode`, `eligibility`); `0009_phase14_roadmaps` (extended `roadmaps`/`roadmap_items`, constraints). Applied to dev DB in place with existing row counts preserved; no pass column added; no seeded opportunities/roadmaps.
+- **API:** updated `/api/v1/skills`, `/api/v1/assessments/*`, `/api/v1/opportunities/*`; new `/api/v1/roadmaps`, `/api/v1/roadmaps/{id}`, `/api/v1/roadmaps/{id}/refresh`, `/api/v1/roadmaps/{id}/items`, `PATCH /api/v1/roadmap-items/{id}`.
+- **Security:** pass/score/verification decided server-side; `extra="forbid"` rejects verification/ownership overrides; admin-only opportunity mutations/list; ownership enforced on all roadmap/skill/assessment/gap queries; CSRF on mutations; no fake data or external course/application links injected.
+- **Tests:** full backend pytest (158 tests) + frontend Vitest (105 tests), `npx tsc -b`, `npm run build`, live API smoke test against the restarted dev backend with cleanup.
+- **Depends on:** Phases 3-8, 11.
+- **Done when:** passing assessments verify skills without trusting the client; opportunities are browseable and personally relevant with honest empty states; roadmaps generate/refresh/track progress from real gap analyses. `[COMPLETED]`
 
 ---
 

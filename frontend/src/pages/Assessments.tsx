@@ -54,7 +54,9 @@ export const Assessments = () => {
           <h1 className="mtg-page-title">Assessments</h1>
           <p className="mtg-page-description">
             Verify your skills with short multiple-choice assessments. Each attempt has{' '}
-            {catalogue?.questions_per_attempt ?? 3} questions and is scored on the server.
+            {catalogue?.questions_per_attempt ?? 3} questions, is scored on the server,
+            and a score of {catalogue?.pass_threshold ?? 60}% or more passes. Passing
+            marks that skill assessment-verified on your profile.
           </p>
         </div>
         <Button asChild variant="secondary">

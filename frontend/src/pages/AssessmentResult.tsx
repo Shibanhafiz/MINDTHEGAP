@@ -77,6 +77,10 @@ export const AssessmentResultPage = () => {
     );
   }
 
+  const passThreshold = result.pass_threshold ?? 60;
+  const passed =
+    result.passed ?? result.score_percentage >= passThreshold;
+
   return (
     <div>
       <div className="mb-6">
@@ -125,6 +129,31 @@ export const AssessmentResultPage = () => {
               </dd>
             </div>
           </dl>
+        </div>
+        <div
+          role="status"
+          className={`mt-6 rounded-lg border p-4 text-sm ${
+            passed
+              ? 'border-success/20 bg-success-light text-success'
+              : 'border-error/20 bg-error-light text-error'
+          }`}
+        >
+          <p className="font-semibold">
+            {passed ? 'Passed' : 'Not passed yet'} · pass mark {passThreshold}%
+          </p>
+          <p className="mt-1">
+            {passed
+              ? `You passed this assessment. ${result.skill_name} now has an assessment-verified record on your skills profile. Any details you declared yourself are kept unchanged.`
+              : `You need ${passThreshold}% to pass. Your skills profile was not changed. Review the explanations below and retake when you are ready.`}
+          </p>
+          {passed && (
+            <Link
+              to="/skills"
+              className="inline-block mt-2 font-medium underline underline-offset-2"
+            >
+              View verified skills
+            </Link>
+          )}
         </div>
         <p className="text-xs text-muted mt-6 border-t border-border-light pt-4">
           This attempt is locked. Take the assessment again at the same difficulty to

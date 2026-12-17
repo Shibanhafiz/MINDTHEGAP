@@ -41,6 +41,7 @@ export const Skills = () => {
   const [latestAssessments, setLatestAssessments] = useState<
     Record<string, AttemptHistoryItem>
   >({});
+  const [passThreshold, setPassThreshold] = useState(60);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
@@ -106,6 +107,9 @@ export const Skills = () => {
           }
         }
         setLatestAssessments(latest);
+        if (typeof data.pass_threshold === 'number') {
+          setPassThreshold(data.pass_threshold);
+        }
       })
       .catch(() => {
         // Assessment results are supplementary; never break the Skills page.
@@ -173,7 +177,9 @@ export const Skills = () => {
         <div>
           <h1 className="mtg-page-title">My Skills</h1>
           <p className="text-sm text-muted mt-1">
-            Record the technical skills you have and how you acquired them.
+            Record the technical skills you have and how you acquired them. Passing an
+            assessment adds an assessment-verified record without overwriting your
+            self-declared details.
           </p>
         </div>
         <Button variant="primary" onClick={openAdd}>
@@ -288,6 +294,7 @@ export const Skills = () => {
                   key={skill.id}
                   skill={skill}
                   assessment={latestAssessments[skill.skill_id]}
+                  passThreshold={passThreshold}
                   onEdit={openEdit}
                   onDelete={(item) => void remove(item)}
                 />

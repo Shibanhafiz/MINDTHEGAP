@@ -32,9 +32,21 @@ function makeSkill(id: string, name: string, proficiency = 'beginner', category 
     years_of_experience: 2,
     evidence_url: null,
     notes: 'Practice note',
+    evidence_type: null as string | null,
+    source: null as string | null,
+    confidence: null as number | null,
+    verified: false,
     created_at: '2026-01-01T00:00:00Z',
     updated_at: '2026-01-01T00:00:00Z',
   };
+}
+
+function renderSkills() {
+  return render(
+    <MemoryRouter>
+      <Skills />
+    </MemoryRouter>,
+  );
 }
 
 function setupMock(
@@ -69,7 +81,7 @@ function setupMock(
       );
     }
     if (url.includes('/api/v1/skills') && (!init?.method || init.method === 'GET')) {
-      const params = new URL(url).searchParams;
+      const params = new URL(url, 'http://localhost').searchParams;
       let rows = records;
       if (params.get('search')) rows = rows.filter((r) => r.skill_name.toLowerCase().includes(params.get('search')!.toLowerCase()));
       if (params.get('category')) rows = rows.filter((r) => r.category_name === params.get('category'));
@@ -112,7 +124,7 @@ afterEach(() => {
 describe('Skills page', () => {
   it('loads the catalogue, summary and skill list', async () => {
     setupMock([makeSkill('u1', 'Python')]);
-    render(<Skills />);
+    renderSkills();
 
     expect(await screen.findByText('Python')).toBeDefined();
     expect(screen.getByText('Total skills')).toBeDefined();
@@ -121,9 +133,82 @@ describe('Skills page', () => {
 
   it('shows an empty state when no skills exist', async () => {
     setupMock([]);
-    render(<Skills />);
+    renderSkills();
 
     expect(await screen.findByText('No skills yet')).toBeDefined();
+  });
+
+  it('shows verified badge and assessment evidence for assessment-verified skills', async () => {
+    setupMock([
+      {
+        ...makeSkill('u1', 'Python', 'intermediate'),
+        evidence_type: 'assessment_verified',
+        source: 'assessment:intermediate',
+        confidence: 67,
+        verified: true,
+      },
+    ]);
+    render(
+      <MemoryRouter>
+        <Skills />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('Python')).toBeDefined();
+    expect(screen.getAllByText('Assessment-verified').length).toBeGreaterThan(0);
+    expect(screen.getByText('Intermediate assessment · 67% score')).toBeDefined();
+    expect(screen.queryByRole('link', { name: /verify with assessment|retake assessment/i })).toBeNull();
+  });
+
+  it('shows self-declared status and a verification link for unverified skills', async () => {
+    setupMock([makeSkill('u1', 'Python')]);
+    render(
+      <MemoryRouter>
+        <Skills />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('Python')).toBeDefined();
+    expect(screen.getAllByText('Self-declared').length).toBeGreaterThan(0);
+    const verifyLink = screen.getByRole('link', { name: 'Verify with assessment' });
+    expect(verifyLink.getAttribute('href')).toBe('/assessments/s1');
+  });
+
+  it('shows a failed latest assessment without marking the skill verified', async () => {
+    setupMock(
+      [makeSkill('u1', 'Python')],
+      [
+        {
+          id: 'assessment-fail',
+          skill_id: 's1',
+          skill_name: 'Python',
+          category_name: 'Programming Languages',
+          difficulty: 'beginner',
+          status: 'submitted',
+          total_questions: 3,
+          correct_answers: 1,
+          score_percentage: 33.33,
+          passed: false,
+          started_at: '2026-01-01T10:00:00Z',
+          submitted_at: '2026-01-01T10:02:00Z',
+          time_taken_seconds: 120,
+        },
+      ],
+    );
+    render(
+      <MemoryRouter>
+        <Skills />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('Latest assessment')).toBeDefined();
+    expect(screen.getByText('33.33%')).toBeDefined();
+    expect(screen.getByText(/beginner · 1\/3 correct · Not passed \(needs 60%\)/)).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Review result' })).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Retake assessment to verify' }).getAttribute('href')).toBe(
+      '/assessments/s1',
+    );
+    expect(screen.queryByText('Assessment-verified')).toBeNull();
   });
 
   it('shows the latest submitted assessment on a skill card', async () => {
@@ -160,7 +245,7 @@ describe('Skills page', () => {
 
   it('adds a skill through the dialog', async () => {
     setupMock([]);
-    render(<Skills />);
+    renderSkills();
     await screen.findByText('No skills yet');
 
     fireEvent.click(screen.getAllByRole('button', { name: /add skill/i })[0]);
@@ -179,7 +264,7 @@ describe('Skills page', () => {
 
   it('shows duplicate and validation errors', async () => {
     setupMock([makeSkill('u1', 'Python')]);
-    render(<Skills />);
+    renderSkills();
     await screen.findByText('Python');
 
     fireEvent.click(screen.getByRole('button', { name: /add skill/i }));
@@ -201,7 +286,7 @@ describe('Skills page', () => {
 
   it('edits a skill with a partial update', async () => {
     setupMock([makeSkill('u1', 'Python')]);
-    render(<Skills />);
+    renderSkills();
     await screen.findByText('Python');
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
@@ -218,7 +303,7 @@ describe('Skills page', () => {
 
   it('confirms before deleting a skill', async () => {
     setupMock([makeSkill('u1', 'Python')]);
-    render(<Skills />);
+    renderSkills();
     await screen.findByText('Python');
 
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
@@ -234,7 +319,7 @@ describe('Skills page', () => {
 
   it('searches and filters using the API', async () => {
     setupMock([makeSkill('u1', 'Python'), makeSkill('u2', 'Java', 'advanced'), makeSkill('u3', 'React', 'advanced', 'Web Development')]);
-    render(<Skills />);
+    renderSkills();
     await screen.findByText('Python');
 
     fireEvent.change(screen.getByLabelText('Search skills'), { target: { value: 'java' } });
@@ -249,7 +334,7 @@ describe('Skills page', () => {
     await waitFor(() =>
       expect(
         fetchMock.mock.calls.some(
-          (c) => new URL(String(c[0])).searchParams.get('category') === 'Web Development',
+          (c) => new URL(String(c[0]), 'http://localhost').searchParams.get('category') === 'Web Development',
         ),
       ).toBe(true),
     );
@@ -265,7 +350,7 @@ describe('Skills page', () => {
       if (url.includes('/summary')) return Promise.resolve(jsonResponse({ total: 0, beginner: 0, intermediate: 0, advanced: 0, by_category: {} }));
       return Promise.resolve(jsonResponse({ detail: 'Server error' }, 500, false));
     });
-    render(<Skills />);
+    renderSkills();
 
     expect(await screen.findByText('Server error')).toBeDefined();
     expect(screen.getByRole('button', { name: 'Retry' })).toBeDefined();

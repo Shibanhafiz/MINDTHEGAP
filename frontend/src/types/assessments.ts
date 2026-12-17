@@ -24,12 +24,14 @@ export interface AssessmentSkillSummary {
 
 export interface AssessmentCatalogue {
   questions_per_attempt: number;
+  pass_threshold?: number;
   skills: AssessmentSkillSummary[];
 }
 
 export interface AssessmentDetail extends AssessmentSkillSummary {
   description?: string | null;
   questions_per_attempt: number;
+  pass_threshold?: number;
 }
 
 export interface AttemptOption {
@@ -77,6 +79,8 @@ export interface AssessmentSubmitResult {
   total_questions: number;
   correct_answers: number;
   score_percentage: number;
+  passed?: boolean;
+  pass_threshold?: number;
   submitted_at: string;
   time_taken_seconds: number;
 }
@@ -91,6 +95,7 @@ export interface AttemptHistoryItem {
   total_questions: number;
   correct_answers: number;
   score_percentage?: number | null;
+  passed?: boolean | null;
   started_at: string;
   submitted_at?: string | null;
   time_taken_seconds?: number | null;
@@ -101,6 +106,7 @@ export interface AttemptHistory {
   total: number;
   limit: number;
   offset: number;
+  pass_threshold?: number;
 }
 
 export interface ResultOption {
@@ -132,6 +138,8 @@ export interface AttemptResult {
   total_questions: number;
   correct_answers: number;
   score_percentage: number;
+  passed?: boolean;
+  pass_threshold?: number;
   started_at: string;
   submitted_at: string;
   time_taken_seconds: number;

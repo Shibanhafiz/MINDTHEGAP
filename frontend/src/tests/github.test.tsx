@@ -3,6 +3,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GitHub } from '../pages/GitHub';
 import { GitHubRepositoryDetail } from '../pages/GitHubRepositoryDetail';
+import { API_BASE_URL } from '../lib/api';
 
 const fetchMock = vi.fn();
 
@@ -96,7 +97,7 @@ describe('GitHub analysis', () => {
 
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
-        'http://localhost:8000/api/v1/github/repositories/analyze',
+        `${API_BASE_URL}/api/v1/github/repositories/analyze`,
         expect.objectContaining({ method: 'POST' }),
       );
     });

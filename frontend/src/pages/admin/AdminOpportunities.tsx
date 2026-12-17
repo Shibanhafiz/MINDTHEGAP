@@ -9,7 +9,15 @@ import { Loading } from '../../components/ui/Loading';
 import { Toggle } from '../../components/ui/Toggle';
 import { ApiError, api } from '../../lib/api';
 import { formatDateTime } from '../../lib/format';
-import type { Opportunity, OpportunityList } from '../../types/opportunity';
+import {
+  EXPERIENCE_LEVEL_OPTIONS,
+  OPPORTUNITY_TYPE_OPTIONS,
+  WORK_MODE_OPTIONS,
+  experienceLevelLabel,
+  opportunityTypeLabel,
+  workModeLabel,
+} from '../../types/opportunity';
+import type { Opportunity, OpportunityList, OpportunityType, WorkMode } from '../../types/opportunity';
 
 type AdminOpportunity = Opportunity & { isExpired: boolean };
 
@@ -20,23 +28,18 @@ function withExpiry(o: Opportunity): AdminOpportunity {
   };
 }
 
-type OppType = 'internship' | 'job' | 'entry_level';
+type OppType = OpportunityType;
 type Exp = '' | 'entry' | 'junior' | 'mid' | 'senior' | 'any';
-const empty = { title: '', company: '', description: '', opportunity_type: 'internship' as OppType, experience_level: '' as Exp, location: '', skills_required: '', preferred_skills: '', application_url: '', application_deadline: '', is_published: false, is_active: true };
+type Mode = '' | WorkMode;
+const empty = { title: '', company: '', description: '', opportunity_type: 'internship' as OppType, experience_level: '' as Exp, work_mode: '' as Mode, eligibility: '', location: '', skills_required: '', preferred_skills: '', application_url: '', application_deadline: '', is_published: false, is_active: true };
 
 function toList(v: string): string[] { return v.split(',').map(s => s.trim()).filter(Boolean); }
 function fromList(v: string[] | null): string { return (v || []).join(', '); }
 
-/** Human labels for API enum values (never show raw snake_case to users). */
-const typeLabels: Record<string, string> = {
-  internship: 'Internship',
-  job: 'Job',
-  entry_level: 'Entry level',
-};
-
 export const AdminOpportunities = () => {
   const typeId = useId();
   const experienceId = useId();
+  const workModeId = useId();
   const descriptionId = useId();
   const [items, setItems] = useState<AdminOpportunity[]>([]);
   const [total, setTotal] = useState(0);
@@ -71,7 +74,7 @@ export const AdminOpportunities = () => {
   const reset = () => { setEditingId(null); setForm(empty); setFormError(''); };
   const startEdit = (o: Opportunity) => {
     setEditingId(o.id);
-    setForm({ title: o.title, company: o.company, description: o.description || '', opportunity_type: o.opportunity_type, experience_level: (o.experience_level || '') as Exp, location: o.location || '', skills_required: fromList(o.skills_required), preferred_skills: fromList(o.preferred_skills), application_url: o.application_url || '', application_deadline: o.application_deadline ? o.application_deadline.slice(0,16) : '', is_published: o.is_published, is_active: o.is_active });
+    setForm({ title: o.title, company: o.company, description: o.description || '', opportunity_type: o.opportunity_type, experience_level: (o.experience_level || '') as Exp, work_mode: (o.work_mode || '') as Mode, eligibility: o.eligibility || '', location: o.location || '', skills_required: fromList(o.skills_required), preferred_skills: fromList(o.preferred_skills), application_url: o.application_url || '', application_deadline: o.application_deadline ? o.application_deadline.slice(0,16) : '', is_published: o.is_published, is_active: o.is_active });
     window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   };
 
@@ -87,6 +90,7 @@ export const AdminOpportunities = () => {
     const payload: Record<string, unknown> = {
       title: form.title.trim(), company: form.company.trim(), description: form.description.trim() || null,
       opportunity_type: form.opportunity_type, experience_level: form.experience_level || null,
+      work_mode: form.work_mode || null, eligibility: form.eligibility.trim() || null,
       location: form.location.trim() || null, skills_required: toList(form.skills_required), preferred_skills: toList(form.preferred_skills),
       application_url: form.application_url.trim() || null,
       application_deadline: form.application_deadline ? new Date(form.application_deadline).toISOString() : null,
@@ -136,7 +140,7 @@ export const AdminOpportunities = () => {
     <div>
       <div className="mb-6">
         <h1 className="text-2xl font-semibold text-ink">Manage opportunities</h1>
-        <p className="text-sm text-muted mt-1">Create and manage internships/jobs. Only mark real listings as real; demo content should be clearly labeled in description.</p>
+        <p className="text-sm text-muted mt-1">Create and manage internships, jobs, entry-level roles, student programs, hackathons, competitions, and training listings. Publish only real, verified listings; label any demo content clearly in the description.</p>
       </div>
 
       <Card className="mb-6">
@@ -147,17 +151,31 @@ export const AdminOpportunities = () => {
             <Input id="opp-title" label="Title" name="title" value={form.title} onChange={(e) => setForm({...form, title: e.target.value})} />
             <Input id="opp-company" label="Company" name="company" value={form.company} onChange={(e) => setForm({...form, company: e.target.value})} />
           </div>
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div>
               <label htmlFor={typeId} className="block text-sm font-medium text-ink-muted mb-1.5">Type</label>
               <select id={typeId} name="opportunity_type" className="block w-full border border-border rounded-lg px-3 py-2 bg-white" value={form.opportunity_type} onChange={(e) => setForm({...form, opportunity_type: e.target.value as OppType})}>
-                <option value="internship">Internship</option><option value="job">Job</option><option value="entry_level">Entry level</option>
+                {OPPORTUNITY_TYPE_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>{option.label}</option>
+                ))}
               </select>
             </div>
             <div>
               <label htmlFor={experienceId} className="block text-sm font-medium text-ink-muted mb-1.5">Experience level</label>
               <select id={experienceId} name="experience_level" className="block w-full border border-border rounded-lg px-3 py-2 bg-white" value={form.experience_level} onChange={(e) => setForm({...form, experience_level: e.target.value as Exp})}>
-                <option value="">Not specified</option><option value="entry">Entry</option><option value="junior">Junior</option><option value="mid">Mid</option><option value="senior">Senior</option><option value="any">Any</option>
+                <option value="">Not specified</option>
+                {EXPERIENCE_LEVEL_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>{option.label}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor={workModeId} className="block text-sm font-medium text-ink-muted mb-1.5">Work mode</label>
+              <select id={workModeId} name="work_mode" className="block w-full border border-border rounded-lg px-3 py-2 bg-white" value={form.work_mode} onChange={(e) => setForm({...form, work_mode: e.target.value as Mode})}>
+                <option value="">Not specified</option>
+                {WORK_MODE_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>{option.label}</option>
+                ))}
               </select>
             </div>
             <Input label="Location" name="location" value={form.location} onChange={(e) => setForm({...form, location: e.target.value})} placeholder="e.g. Remote / Colombo" />
@@ -166,6 +184,7 @@ export const AdminOpportunities = () => {
             <label htmlFor={descriptionId} className="block text-sm font-medium text-ink-muted mb-1.5">Description</label>
             <textarea id={descriptionId} name="description" className="block w-full border border-border rounded-lg px-3 py-2 min-h-[100px]" value={form.description} onChange={(e) => setForm({...form, description: e.target.value})} />
           </div>
+          <Input label="Eligibility" name="eligibility" value={form.eligibility} onChange={(e) => setForm({...form, eligibility: e.target.value})} placeholder="e.g. Students and early-career learners" />
           <div className="grid gap-4 sm:grid-cols-2">
             <Input label="Required skills (comma-separated)" name="skills_required" value={form.skills_required} onChange={(e) => setForm({...form, skills_required: e.target.value})} placeholder="Python, SQL, Git" />
             <Input label="Preferred skills (comma-separated)" name="preferred_skills" value={form.preferred_skills} onChange={(e) => setForm({...form, preferred_skills: e.target.value})} placeholder="Docker, React" />
@@ -199,12 +218,14 @@ export const AdminOpportunities = () => {
                   <div>
                     <div className="flex flex-wrap gap-2 items-center mb-1">
                       <h3 className="min-w-0 break-words font-semibold text-ink">{o.title}</h3>
-                      <span className="text-xs px-2 py-0.5 rounded bg-surface-tertiary text-ink-muted">{typeLabels[o.opportunity_type] ?? o.opportunity_type}</span>
+                      <span className="text-xs px-2 py-0.5 rounded bg-surface-tertiary text-ink-muted">{opportunityTypeLabel(o.opportunity_type)}</span>
+                      {o.work_mode && <span className="text-xs px-2 py-0.5 rounded bg-surface-tertiary text-ink-muted">{workModeLabel(o.work_mode)}</span>}
                       {o.is_published ? <span className="text-xs px-2 py-0.5 rounded bg-green-50 text-success">Published</span> : <span className="text-xs px-2 py-0.5 rounded bg-amber-50 text-warning">Draft</span>}
                       {!o.is_active && <span className="text-xs px-2 py-0.5 rounded bg-surface-tertiary text-ink-muted">Archived</span>}
                       {expired && <span className="text-xs px-2 py-0.5 rounded bg-red-50 text-error">Deadline passed</span>}
                     </div>
-                    <p className="text-sm text-muted break-words">{o.company}{o.location ? ` - ${o.location}` : ''}</p>
+                    <p className="text-sm text-muted break-words">{o.company}{o.location ? ` - ${o.location}` : ''}{o.experience_level ? ` · ${experienceLevelLabel(o.experience_level)}` : ''}</p>
+                    {o.eligibility && <p className="text-xs text-muted mt-1 break-words">Eligibility: {o.eligibility}</p>}
                     <p className="text-xs text-muted mt-1">Deadline: {o.application_deadline ? formatDateTime(o.application_deadline) : 'None'}</p>
                   </div>
                   <div className="flex flex-wrap gap-2 shrink-0">

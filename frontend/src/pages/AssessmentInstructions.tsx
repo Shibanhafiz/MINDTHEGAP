@@ -158,11 +158,17 @@ export const AssessmentInstructions = () => {
             <li>Each question has exactly one correct option.</li>
             <li>Your answers are saved automatically as you go.</li>
             <li>Submit when you are ready; scoring happens on the server.</li>
+            <li>
+              Score at least {detail.pass_threshold ?? 60}% to pass. Passing adds an
+              assessment-verified record for this skill without overwriting details
+              you declared yourself.
+            </li>
             <li>Review the result and explanations afterwards.</li>
           </ol>
           <p className="text-xs text-muted mt-4">
             Unanswered questions count as incorrect. A submitted attempt cannot be
-            changed, so you can retake the assessment to improve your score.
+            changed, so you can retake the assessment to improve your score. A failed
+            attempt never removes existing skill records or earlier verification.
           </p>
           <Button asChild variant="secondary" className="mt-4 w-full">
             <Link to="/assessments/history">View attempt history</Link>

@@ -103,6 +103,8 @@ erDiagram
 
 `id uuid PK`, `user_id uuid FK→users(id)`, `skill_id uuid FK→skills(id)`, `evidence_type text check (repository_detected, assessment_verified)`, `source text`, `confidence integer check 0–100`, `created_at timestamptz`. Unique `(user_id, skill_id)`.
 
+Phase 14: these existing nullable columns are now populated by assessment-gated verification (no schema change). Passing an assessment (`score_percentage >= 60.0`) sets `evidence_type='assessment_verified'`, `source='assessment:<difficulty>'`, `confidence=round(score_percentage)` on the user's row when the new evidence is stronger; declared fields (`proficiency_level`, `acquisition_source`, `years_of_experience`, `evidence_url`, `notes`) are preserved. Rows without a passed assessment keep null verification metadata (self-declared). GitHub analysis still never writes to `user_skills`.
+
 ### 3.7 github_connections
 
 `id uuid PK`, `user_id uuid UNIQUE FK→users(id)`, `github_username text NOT NULL`, `access_token_encrypted text NOT NULL`, `connected_at timestamptz`.
@@ -162,24 +164,23 @@ Phase 7 `results` shape (implemented):
 
 Evidence kinds stored/rendered: `declared_skill` (self-declared), `assessment` (submitted attempt evidence), `github_repository` (repo technology detection evidence). No proficiency is auto-updated by Phase 7.
 
-### 3.16 roadmaps
+### 3.16 roadmaps (`[EXTENDED]` - Phase 14; base table created in `0001_initial_schema`)
 
-`id uuid PK`, `user_id uuid FK→users(id)`, `gap_analysis_id uuid FK→gap_analyses(id) ON DELETE SET NULL`, `title text NOT NULL`, `description text`, `created_at timestamptz`.
+`id uuid PK`, `user_id uuid NOT NULL FK→users(id) ON DELETE CASCADE`, `gap_analysis_id uuid NULL FK→gap_analyses(id) ON DELETE SET NULL`, `title text NOT NULL`, `description text`, `job_title text NULL`, `company text NULL`, `created_at timestamptz NOT NULL`, `updated_at timestamptz NOT NULL`.
 
-### 3.17 roadmap_items
+Phase 14 migration `0009_phase14_roadmaps`: unique constraint `roadmaps_user_gap_key` on `(user_id, gap_analysis_id)` so each gap analysis maps to at most one roadmap per user; adds `job_title`, `company`, `updated_at`. Existing rows are preserved.
 
-`id uuid PK`, `roadmap_id uuid FK→roadmaps(id) ON DELETE CASCADE`, `milestone text NOT NULL`, `title text NOT NULL`, `description text`, `type text check (exercise, project)`, `order_index integer`, `is_completed boolean default false`, `completed_at timestamptz`.
+### 3.17 roadmap_items (`[EXTENDED]` - Phase 14; base table created in `0001_initial_schema`)
 
-### 3.18 opportunities
+`id uuid PK`, `roadmap_id uuid NOT NULL FK→roadmaps(id) ON DELETE CASCADE`, `milestone text NOT NULL`, `title text NOT NULL`, `description text`, `type text NOT NULL check (learning, practice, project, verification, exercise)`, `order_index integer NOT NULL`, `is_completed boolean NOT NULL default false`, `completed_at timestamptz NULL`, `skill_id uuid NULL FK→skills(id) ON DELETE SET NULL`, `skill_name text NULL`, `requirement_type text NULL check (required, preferred)`, `priority text NOT NULL default 'medium' check (high, medium, low)`, `why_it_matters text NULL`, `recommended_action text NULL`.
 
-`id uuid PK`, `title text NOT NULL`, `company text NOT NULL`, `description text`, `skills_required jsonb`, `location text`, `application_url text`, `is_active boolean default true`, `created_by uuid FK→users(id)`, `created_at timestamptz`.
+Phase 14 migration `0009_phase14_roadmaps`: widens `roadmap_items_type_check` to include `learning`, `verification`, `practice` alongside the legacy `exercise`, `project`; adds `skill_id`, `skill_name`, `requirement_type`, `priority`, `why_it_matters`, `recommended_action`; adds `roadmap_items_priority_check`, `roadmap_items_requirement_type_check` and unique constraint `roadmap_items_roadmap_order_key` on `(roadmap_id, order_index)`. Existing rows are preserved.
 
----
-
-### 3.16 opportunities (`[EXTENDED - Phase 8]`, base table created in `0001_initial_schema`)
+### 3.18 opportunities (`[EXTENDED]` - Phases 8 and 14; base table created in `0001_initial_schema`)
 
 Existing columns: `id, title, company, description, skills_required(jsonb), location, application_url, is_active, created_by, created_at`.
 Phase 8 migration `0007_phase8_admin_opp_reports` adds: `opportunity_type` (internship/job/entry_level), `experience_level` (entry/junior/mid/senior/any, nullable), `preferred_skills` (jsonb), `application_deadline` (timestamptz), `is_published` (boolean default false), `updated_at` (timestamptz). Indexes on published/deadline/type.
+Phase 14 migration `0008_phase14_opportunities` widens `opportunities_type_check` to `internship, job, entry_level, student_program, hackathon, competition, training`, and adds nullable `work_mode` (check `remote, hybrid, onsite`) and nullable `eligibility` (free text). No opportunities are seeded by any migration; existing rows are preserved.
 
 ### 3.17 reports (`[COMPLETED - Phase 8]`)
 
@@ -201,7 +202,7 @@ Phase 8 migration `0007_phase8_admin_opp_reports` adds: `opportunity_type` (inte
 
 ## 4. Indexes
 
-`users(email)` unique index from constraint; `user_roles(user_id)`; `refresh_tokens(user_id)`; `user_skills(user_id)`, `user_skills(skill_id)`; `github_connections(user_id)`; `repositories(github_connection_id)`; `assessment_questions(skill_id, difficulty, is_active)`; `assessment_options(question_id)` plus a partial unique index enforcing one correct option per question; `assessment_attempts(user_id, started_at)` plus a partial unique index enforcing one in-progress attempt per `(user_id, skill_id, difficulty)`; unique constraints on attempt question/answer membership; `job_descriptions(user_id)`; `gap_analyses(user_id)`; `roadmaps(user_id)`; `roadmap_items(roadmap_id)`.
+`users(email)` unique index from constraint; `user_roles(user_id)`; `refresh_tokens(user_id)`; `user_skills(user_id)`, `user_skills(skill_id)`; `github_connections(user_id)`; `repositories(github_connection_id)`; `assessment_questions(skill_id, difficulty, is_active)`; `assessment_options(question_id)` plus a partial unique index enforcing one correct option per question; `assessment_attempts(user_id, started_at)` plus a partial unique index enforcing one in-progress attempt per `(user_id, skill_id, difficulty)`; unique constraints on attempt question/answer membership; `job_descriptions(user_id)`; `gap_analyses(user_id)`; `roadmaps(user_id)`; unique `roadmaps(user_id, gap_analysis_id)`; `roadmap_items(roadmap_id)`; unique `roadmap_items(roadmap_id, order_index)`.
 
 ---
 
@@ -252,6 +253,16 @@ Notes: evidence only; no `user_skills`/proficiency mutation. README summary stor
 - `assessment_attempt_answers`, which stores the selected option and the server-computed correctness for each answered question. A submitted attempt's answers are not modified by the API.
 
 `[VERIFIED]` `backend/seed_assessments.py` idempotently seeds 72 questions (8 catalogue skills × 3 difficulties × 3 questions) with 288 options and exactly 72 correct options. Re-running it inserts nothing and never changes existing questions or attempts. Current Neon counts after three runs: 72 questions, 288 options, 72 correct, 0 attempts.
+
+## 10. Phase 14 schema — assessment-gated verification, opportunities, roadmaps
+
+`[COMPLETED]` Migrations are additive only (no data reset/drop):
+
+- `0008_phase14_opportunities` (down `0007_phase8_admin_opp_reports`): widens the opportunity type check to seven types; adds nullable `work_mode` (check constraint) and nullable `eligibility`; drops/recreates the type check constraint safely. Existing rows keep their values.
+- `0009_phase14_roadmaps` (down `0008_phase14_opportunities`): extends legacy `roadmaps`/`roadmap_items` in place — adds `job_title`, `company`, `updated_at` to `roadmaps` with unique `(user_id, gap_analysis_id)`; adds skill/priority/requirement/why/action columns to `roadmap_items`, widens the type check, adds priority/requirement checks and unique `(roadmap_id, order_index)`. Existing rows are preserved (nulls/defaults applied where needed).
+- Assessment pass state is derived deterministically from `assessment_attempts.score_percentage >= 60.0`; no pass column or assessment migration is added. Assessment verification metadata reuses the existing nullable `user_skills.evidence_type`, `source`, `confidence` columns.
+
+`[VERIFIED]` On the configured Neon dev branch, `alembic upgrade head` moved `0007_phase8_admin_opp_reports` → `0008_phase14_opportunities` → `0009_phase14_roadmaps` with row counts preserved before and after: 3 users, 26 skills, 72 assessment_questions, 2 gap_analyses, 6 assessment_attempts, 4 user_skills (all null verification metadata), 2 job_descriptions, 0 opportunities, 0 roadmaps, 0 roadmap_items. No seed or backfill of opportunities/roadmaps was run.
 
 **Prepared by:** Project Team  
 **Date:** Phase 0 — Documentation revision (simplified architecture)
