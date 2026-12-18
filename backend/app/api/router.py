@@ -11,6 +11,7 @@ from app.api.routes.health import router as health_router
 from app.api.routes.profiles import router as profiles_router
 from app.api.routes.roadmaps import router as roadmaps_router
 from app.api.routes.skills import router as skills_router
+from app.api.routes.resumes import router as resumes_router
 
 api_router = APIRouter()
 
@@ -25,3 +26,7 @@ api_router.include_router(admin_router, prefix="/admin")
 api_router.include_router(reports_router, prefix="/reports")
 api_router.include_router(opportunities_router, prefix="/opportunities")
 api_router.include_router(roadmaps_router)
+api_router.include_router(resumes_router, prefix="/resumes")
+from app.api.routes.resume_analyses import router as resume_analyses_router
+
+api_router.include_router(resume_analyses_router, prefix="/resume-analyses")

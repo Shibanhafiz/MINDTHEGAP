@@ -26,6 +26,7 @@ import { AdminUsers } from './pages/admin/AdminUsers';
 import { AdminQuestions } from './pages/admin/AdminQuestions';
 import { AdminOpportunities } from './pages/admin/AdminOpportunities';
 import { AdminReports } from './pages/admin/AdminReports';
+import { Resume } from './pages/Resume';
 
 function App() {
   return (
@@ -50,6 +51,7 @@ function App() {
             }
           />
           <Route element={<Layout />}>
+
             <Route
               path="/dashboard"
               element={
@@ -58,6 +60,7 @@ function App() {
                 </ProtectedRoute>
               }
             />
+
             <Route
               path="/profile"
               element={
@@ -66,6 +69,7 @@ function App() {
                 </ProtectedRoute>
               }
             />
+
             <Route
               path="/skills"
               element={
@@ -74,6 +78,7 @@ function App() {
                 </ProtectedRoute>
               }
             />
+
             <Route
               path="/github"
               element={
@@ -82,6 +87,7 @@ function App() {
                 </ProtectedRoute>
               }
             />
+
             <Route
               path="/github/:repositoryId"
               element={
@@ -90,6 +96,7 @@ function App() {
                 </ProtectedRoute>
               }
             />
+
             <Route
               path="/assessments"
               element={
@@ -98,6 +105,7 @@ function App() {
                 </ProtectedRoute>
               }
             />
+
             <Route
               path="/assessments/history"
               element={
@@ -106,6 +114,7 @@ function App() {
                 </ProtectedRoute>
               }
             />
+
             <Route
               path="/assessments/attempts/:attemptId"
               element={
@@ -114,6 +123,7 @@ function App() {
                 </ProtectedRoute>
               }
             />
+
             <Route
               path="/assessments/attempts/:attemptId/result"
               element={
@@ -122,6 +132,7 @@ function App() {
                 </ProtectedRoute>
               }
             />
+
             <Route
               path="/assessments/:skillId"
               element={
@@ -130,6 +141,7 @@ function App() {
                 </ProtectedRoute>
               }
             />
+
             <Route
               path="/career"
               element={
@@ -138,6 +150,7 @@ function App() {
                 </ProtectedRoute>
               }
             />
+
             <Route
               path="/career/:analysisId"
               element={
@@ -146,6 +159,7 @@ function App() {
                 </ProtectedRoute>
               }
             />
+
             <Route
               path="/opportunities"
               element={
@@ -154,6 +168,7 @@ function App() {
                 </ProtectedRoute>
               }
             />
+
             <Route
               path="/opportunities/:opportunityId"
               element={
@@ -162,46 +177,7 @@ function App() {
                 </ProtectedRoute>
               }
             />
-            <Route
-              path="/admin"
-              element={
-                <AdminRoute>
-                  <AdminDashboard />
-                </AdminRoute>
-              }
-            />
-            <Route
-              path="/admin/users"
-              element={
-                <AdminRoute>
-                  <AdminUsers />
-                </AdminRoute>
-              }
-            />
-            <Route
-              path="/admin/questions"
-              element={
-                <AdminRoute>
-                  <AdminQuestions />
-                </AdminRoute>
-              }
-            />
-            <Route
-              path="/admin/opportunities"
-              element={
-                <AdminRoute>
-                  <AdminOpportunities />
-                </AdminRoute>
-              }
-            />
-            <Route
-              path="/admin/reports"
-              element={
-                <AdminRoute>
-                  <AdminReports />
-                </AdminRoute>
-              }
-            />
+
             <Route
               path="/roadmap"
               element={
@@ -210,8 +186,27 @@ function App() {
                 </ProtectedRoute>
               }
             />
-            <Route path="*" element={<NotFound />} />
+
+            <Route
+              path="/resume"
+              element={
+                <ProtectedRoute>
+                  <Resume />
+                </ProtectedRoute>
+              }
+            />
+
           </Route>
+  
+             <Route
+              path="/resume-analyses"
+              element={
+                <ProtectedRoute>
+                  <ResumeAnalysis />
+                </ProtectedRoute>
+              }
+            />
+        <Route path="*" element={<NotFound />} />
         </Routes>
       </AuthProvider>
     </BrowserRouter>

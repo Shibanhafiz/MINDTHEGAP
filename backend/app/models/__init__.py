@@ -22,6 +22,8 @@ from .gap_analysis import GapAnalysis
 from .opportunity import Opportunity
 from .report import Report
 from .roadmap import Roadmap, RoadmapItem
+from .resume import Resume
+from .resume_analysis import ResumeAnalysis
 
 __all__ = [
     "Base",
@@ -35,7 +37,6 @@ __all__ = [
     "AssessmentQuestion",
     "AssessmentOption",
     "AssessmentAttempt",
-    "AssessmentAttemptQuestion",
     "AssessmentAttemptAnswer",
     "GithubRepository",
     "RepositoryAnalysis",
@@ -48,4 +49,6 @@ __all__ = [
     "Report",
     "Roadmap",
     "RoadmapItem",
+    "Resume",
+    "ResumeAnalysis",
 ]

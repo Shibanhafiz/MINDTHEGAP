@@ -137,6 +137,16 @@ export const IconChevronDown = (props: IconProps) => (
   </Icon>
 );
 
+
+
+/** Resume upload. */
+export const IconResume = (props: IconProps) => (
+  <Icon {...props}>
+    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+    <path d="M3 3v6h6L3 3z" />
+    <path d="M15 9h6m-6 4h6m3-3V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v6" />
+  </Icon>
+
 /** Admin: question bank. */
 export const IconQuestions = (props: IconProps) => (
   <Icon {...props}>

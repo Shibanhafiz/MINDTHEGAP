@@ -1,169 +1,137 @@
-// Same-origin by default (Vercel proxies /api/* in production; Vite proxies in dev).
-// Set VITE_API_BASE_URL only when calling a backend on a different origin.
-const configuredBaseUrl = import.meta.env.VITE_API_BASE_URL ?? '';
-export const API_BASE_URL = configuredBaseUrl.replace(/\/+$/, '');
+import { axios } from './apiClient';
 
-const CSRF_COOKIE_NAME = 'mtg_csrf_token';
+// Resume Analysis API functions
 
-export class ApiError extends Error {
-  readonly status: number;
-  readonly body: unknown;
-
-  constructor(message: string, status: number, body?: unknown) {
-    super(message);
-    this.name = 'ApiError';
-    this.status = status;
-    this.body = body;
-  }
+export interface ResumeAnalysisCreateInput {
+  resume_id: string;
+  job_description_id?: string;
+  title?: string;
 }
 
-function readCookie(name: string): string | null {
-  if (typeof document === 'undefined') return null;
-  const match = document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]*)`));
-  return match ? decodeURIComponent(match[1]) : null;
+export interface ResumeAnalysisResponse {
+  id: string;
+  user_id: string;
+  resume_id: string;
+  job_description_id: string | null;
+  title: string;
+  compatibility_score: number | null;
+  score_breakdown: Record<string, unknown> | null;
+  skill_matches: {
+    matched: string[];
+    partial: string[];
+    missing: string[];
+  };
+  keyword_analysis: {
+    found: string[];
+    missing: string[];
+    coverage_percentage: number;
+  };
+  resume_strengths: string[];
+  improvement_recommendations: Array<{
+    category: string;
+    priority: string;
+    title: string;
+    description: string;
+    action: string;
+  }>;
+  analysis_metadata: Record<string, unknown>;
+  created_at: string;
+  updated_at: string;
 }
 
-export function getCsrfToken(): string | null {
-  return readCookie(CSRF_COOKIE_NAME);
+export interface ResumeAnalysisListItem {
+  id: string;
+  title: string;
+  compatibility_score: number | null;
+  created_at: string;
 }
 
-function csrfHeaders(): HeadersInit {
-  const token = getCsrfToken();
-  return token ? { 'X-CSRF-Token': token } : {};
+export interface ResumeAnalysisListResponse {
+  data: ResumeAnalysisListItem[];
+  meta?: {
+    total: number;
+    page: number;
+    pages: number;
+  };
 }
 
-let csrfInFlight: Promise<void> | null = null;
-
-async function ensureCsrf(): Promise<void> {
-  if (getCsrfToken()) return;
-  if (!csrfInFlight) {
-    csrfInFlight = (async () => {
-      try {
-        await fetch(`${API_BASE_URL}/api/v1/auth/csrf`, { credentials: 'include' });
-      } catch {
-        // The actual request will surface a clear connection error.
-      }
-    })().finally(() => {
-      csrfInFlight = null;
-    });
-  }
-  return csrfInFlight;
-}
-
-let refreshInFlight: Promise<boolean | null> | null = null;
-
-function refreshSession(): Promise<boolean | null> {
-  if (!refreshInFlight) {
-    refreshInFlight = (async () => {
-      try {
-        await ensureCsrf();
-        const response = await fetch(`${API_BASE_URL}/api/v1/auth/refresh`, {
-          method: 'POST',
-          credentials: 'include',
-          headers: csrfHeaders(),
-        });
-        return response.ok;
-      } catch {
-        // Distinguish a transport failure from a rejected refresh (401).
-        return null;
-      }
-    })().finally(() => {
-      refreshInFlight = null;
-    });
-  }
-  return refreshInFlight;
-}
-
-function safeMessage(body: unknown, fallback: string): string {
-  if (!body || typeof body !== 'object') return fallback;
-  const obj = body as { detail?: unknown; errors?: unknown };
-  const errors = Array.isArray(obj.errors) ? obj.errors : [];
-  for (const entry of errors) {
-    if (!entry || typeof entry !== 'object') continue;
-    const err = entry as { loc?: unknown; msg?: unknown };
-    if (typeof err.msg !== 'string' || !err.msg) continue;
-    const loc = Array.isArray(err.loc)
-      ? err.loc.filter((part): part is string => typeof part === 'string' && part !== 'body')
-      : [];
-    const field = loc.join('.');
-    const msg = err.msg.replace(/\s+/g, ' ').slice(0, 200);
-    return field ? `${field}: ${msg}` : msg;
-  }
-  if (typeof obj.detail === 'string' && obj.detail && obj.detail !== 'Request validation failed') {
-    return obj.detail.slice(0, 200);
-  }
-  return fallback;
-}
-
-async function request<T>(path: string, init: RequestInit = {}, retry = true): Promise<T> {
-  await ensureCsrf();
-
-  const method = (init.method ?? 'GET').toUpperCase();
-  const headers = new Headers(init.headers);
-
-  if (init.body && !headers.has('Content-Type')) {
-    headers.set('Content-Type', 'application/json');
-  }
-  if (!['GET', 'HEAD', 'OPTIONS'].includes(method)) {
-    const csrf = getCsrfToken();
-    if (csrf) headers.set('X-CSRF-Token', csrf);
-  }
-
-  let response: Response;
+/** Create a new resume analysis */
+export async function createResumeAnalysis(
+  input: ResumeAnalysisCreateInput,
+  onSuccess?: (data: ResumeAnalysisResponse) => void,
+  onError?: (error: string) => void
+) {
   try {
-    response = await fetch(`${API_BASE_URL}${path}`, {
-      ...init,
-      method,
-      headers,
-      credentials: 'include',
-    });
-  } catch {
-    throw new ApiError('Unable to reach the server. Please try again later.', 0);
-  }
-
-  if (
-    response.status === 401 &&
-    retry &&
-    !path.startsWith('/api/v1/auth/refresh') &&
-    !path.startsWith('/api/v1/auth/login') &&
-    !path.startsWith('/api/v1/auth/register')
-  ) {
-    const refreshed = await refreshSession();
-    if (refreshed === true) return request<T>(path, init, false);
-    if (refreshed === null) {
-      throw new ApiError('Unable to reach the server. Please try again later.', 0);
-    }
-    throw new ApiError('Session expired. Please sign in again.', 401);
-  }
-
-  const text = await response.text();
-  let body: unknown = null;
-  if (text) {
-    try {
-      body = JSON.parse(text);
-    } catch {
-      body = text;
-    }
-  }
-
-  if (!response.ok) {
-    throw new ApiError(
-      safeMessage(body, `Request failed (${response.status}).`),
-      response.status,
-      body,
+    const response = await axios.post<ResumeAnalysisResponse>(
+      '/api/v1/resume-analyses',
+      {
+        resume_id: input.resume_id,
+        job_description_id: input.job_description_id,
+        title: input.title,
+      }
     );
+    onSuccess?.(response.data);
+    return response.data;
+  } catch (err: any) {
+    const message =
+      err.response?.data?.message || err.message || 'Failed to create analysis';
+    onError?.(message);
+    throw err;
   }
-
-  return body as T;
 }
 
-export const api = {
-  get: <T>(path: string) => request<T>(path, { method: 'GET' }),
-  post: <T>(path: string, body?: unknown) =>
-    request<T>(path, { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) }),
-  patch: <T>(path: string, body: unknown) =>
-    request<T>(path, { method: 'PATCH', body: JSON.stringify(body) }),
-  put: <T>(path: string, body: unknown) =>
-    request<T>(path, { method: 'PUT', body: JSON.stringify(body) }),
-  delete: <T>(path: string) => request<T>(path, { method: 'DELETE' }),
-};
+/** List all resume analyses for the current user */
+export async function listResumeAnalyses(
+  onSuccess?: (data: ResumeAnalysisListResponse) => void,
+  onError?: (error: string) => void
+) {
+  try {
+    const response = await axios.get<ResumeAnalysisListResponse>('/api/v1/resume-analyses');
+    onSuccess?.(response.data);
+    return response.data;
+  } catch (err: any) {
+    const message =
+      err.response?.data?.message || err.message || 'Failed to list analyses';
+    onError?.(message);
+    throw err;
+  }
+}
+
+/** Retrieve a specific resume analysis */
+export async function getResumeAnalysis(
+  analysisId: string,
+  onSuccess?: (data: ResumeAnalysisResponse) => void,
+  onError?: (error: string) => void
+) {
+  try {
+    const response = await axios.get<ResumeAnalysisResponse>(
+      `/api/v1/resume-analyses/${analysisId}`
+    );
+    onSuccess?.(response.data);
+    return response.data;
+  } catch (err: any) {
+    const message =
+      err.response?.data?.message || err.message || 'Failed to retrieve analysis';
+    onError?.(message);
+    throw err;
+  }
+}
+
+/** Delete a resume analysis */
+export async function deleteResumeAnalysis(
+  analysisId: string,
+  onSuccess?: () => void,
+  onError?: (error: string) => void
+) {
+  try {
+    const response = await axios.delete<void>(`/api/v1/resume-analyses/${analysisId}`);
+    onSuccess?.();
+    return;
+  } catch (err: any) {
+    const message =
+      err.response?.data?.message || err.message || 'Failed to delete analysis';
+    onError?.(message);
+    throw err;
+  }
+}
+"

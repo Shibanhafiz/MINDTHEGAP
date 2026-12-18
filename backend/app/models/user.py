@@ -38,3 +38,9 @@ class User(Base):
     user_skills: Mapped[list["UserSkill"]] = relationship(
         back_populates="user", cascade="all, delete-orphan"
     )
+    resumes: Mapped[list["Resume"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
+    resume_analyses: Mapped[list["ResumeAnalysis"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
