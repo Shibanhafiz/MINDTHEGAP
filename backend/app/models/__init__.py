@@ -19,6 +19,7 @@ from .repository_language import RepositoryLanguage
 from .repository_technology import RepositoryTechnology
 from .job_description import JobDescription
 from .resume_rewrite import ResumeRewrite
+from .resume_version import ResumeVersion
 from .gap_analysis import GapAnalysis
 from .opportunity import Opportunity
 from .report import Report
@@ -53,4 +54,5 @@ __all__ = [
     "Resume",
     "ResumeAnalysis",
     "ResumeRewrite",
+    "ResumeVersion",
 ]
