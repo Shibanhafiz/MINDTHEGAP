@@ -45,3 +45,7 @@ class Resume(Base):
     user: Mapped["User"] = relationship(
         back_populates="resumes", cascade="all, delete-orphan"
     )
+
+    resume_rewrites: Mapped[list["ResumeRewrite"]] = relationship(
+        back_populates="resume", cascade="all, delete-orphan"
+    )

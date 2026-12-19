@@ -28,5 +28,7 @@ api_router.include_router(opportunities_router, prefix="/opportunities")
 api_router.include_router(roadmaps_router)
 api_router.include_router(resumes_router, prefix="/resumes")
 from app.api.routes.resume_analyses import router as resume_analyses_router
+from app.api.routes.resume_rewrites import router as resume_rewrites_router
 
 api_router.include_router(resume_analyses_router, prefix="/resume-analyses")
+api_router.include_router(resume_rewrites_router, prefix="/resume-rewrites")

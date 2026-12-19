@@ -82,6 +82,7 @@ export const ResumeAnalysis = () => {
   const [showSetup, setShowSetup] = useState(true);
   const [showReport, setShowReport] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
+  const [showRewrite, setShowRewrite] = useState(false);
 
   // Form state
   const {
@@ -123,6 +124,23 @@ export const ResumeAnalysis = () => {
 
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
+
+  // Rewrite state
+  const [selectedSection, setSelectedSection] = useState<string | null>(null);
+  const [rewriteResult, setRewriteResult] = useState<
+    | {
+      section: string;
+      original_content: string;
+      rewritten_content: string;
+      explanations: Array<{ category: string; title: string; description: string }>;
+      job_title: string | null;
+      compatibility_score: number | null;
+    }
+    | null
+  >(null);
+
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [rewriteError, setRewriteError] = useState<string | null>(null);
 
   // History state
   const [analyses, setAnalyses] = useState<ResumeAnalysisListItem[]>([]);
@@ -626,6 +644,49 @@ export const ResumeAnalysis = () => {
                 onClick={() => setShowHistory(true)}
               >
                 View History
+              </Button>
+            </div>
+          </Card>
+        )}
+
+        {/* ============= D. REWRITE RESULTS ============= */}
+        {showRewrite && rewriteResult && (
+          <Card className="glass-card mt-6">
+            <h2 className="text-xl font-semibold text-ink mb-3">
+              Rewrite Results
+            </h2>
+
+            <div className="mb-6">
+              <p className="text-sm text-muted mb-2">Section: {rewriteResult.section}</p>
+              <p className="text-sm text-muted mb-2">Job Title: {rewriteResult.job_title || 'N/A'}</p>
+              <p className="text-sm text-muted mb-2">Compatibility Score: {rewriteResult.compatibility_score !== null ? rewriteResult.compatibility_score : 'N/A'} / 100</p>
+            </div>
+
+            <Card className="glass-card mb-4">
+              <h3 className="text-sm font-medium text-ink mb-2">Original Content</h3>
+              <p className="text-sm text-muted">{rewriteResult.original_content}</p>
+            </Card>
+
+            <Card className="glass-card mb-4">
+              <h3 className="text-sm font-medium text-ink mb-2">AI-Rewritten Content</h3>
+              <p className="text-sm text-muted">{rewriteResult.rewritten_content}</p>
+            </Card>
+
+            <div className="mb-6">
+              <p className="text-sm font-medium text-ink mb-2">Improvement Explanations</p>
+              <div className="space-y-2">
+                {rewriteResult.explanations.map((exp, idx) => (
+                  <div key={idx} className="p-3 rounded-lg border border-border">
+                    <p className="font-medium text-ink">{exp.title}</p>
+                    <p className="text-xs text-muted">{exp.description}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="mt-6 flex gap-2">
+              <Button variant="secondary" onClick={() => setShowRewrite(false)}>
+                Back
               </Button>
             </div>
           </Card>

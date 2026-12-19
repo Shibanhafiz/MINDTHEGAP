@@ -2,11 +2,13 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import DateTime, ForeignKey, Text, func
+from sqlalchemy.orm import relationship
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.types import JSON, Uuid
 
 from .base import Base
+from .resume_analysis import ResumeAnalysis
 
 
 class JobDescription(Base):
@@ -24,4 +26,11 @@ class JobDescription(Base):
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    resume_analyses: Mapped[list["ResumeAnalysis"]] = relationship(
+        back_populates="job_description", cascade="all, delete-orphan"
+    )
+    resume_rewrites: Mapped[list["ResumeRewrite"]] = relationship(
+        back_populates="job_description", cascade="all, delete-orphan"
     )
