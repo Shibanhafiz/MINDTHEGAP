@@ -15,6 +15,14 @@ from docx.shared import Pt, Inches, RGBColor
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.enum.section import WD_ORIENT
 
+# ReportLab is available for PDF generation
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+from reportlab.lib.units import inch
+from reportlab.lib.colors import HexColor
+from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, PageBreak, Table, TableStyle
+from reportlab.lib.enums import TA_LEFT, TA_CENTER, TA_JUSTIFY
+
 logger = logging.getLogger(__name__)
 
 
@@ -28,22 +36,22 @@ def _parse_resume_content(content: str) -> dict:
 
 def generate_docx(resume_data: dict, template: str = "professional") -> BytesIO:
     """Generate a DOCX resume using python-docx.
-    
+
     Args:
         resume_data: Parsed resume content dict
         template: Template name (professional, modern, minimal)
-    
+
     Returns:
         BytesIO buffer containing the DOCX file
     """
     doc = Document()
-    
+
     # Set default style
     style = doc.styles['Normal']
     font = style.font
     font.name = 'Calibri'
     font.size = Pt(11)
-    
+
     # Set margins based on template
     section = doc.sections[0]
     if template == "minimal":
@@ -61,7 +69,7 @@ def generate_docx(resume_data: dict, template: str = "professional") -> BytesIO:
         section.bottom_margin = Inches(1.0)
         section.left_margin = Inches(1.0)
         section.right_margin = Inches(1.0)
-    
+
     # Add personal information
     personal_info = resume_data.get('personal_info', {})
     if personal_info.get('full_name'):
@@ -71,12 +79,12 @@ def generate_docx(resume_data: dict, template: str = "professional") -> BytesIO:
         run.font.size = Pt(16 if template == "minimal" else 14)
         run.font.name = 'Calibri'
         p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    
+
     contact_info = {}
     for key in ['email', 'phone', 'location', 'linkedin_url', 'github_url', 'portfolio_url']:
         if personal_info.get(key):
             contact_info[key] = personal_info[key]
-    
+
     if contact_info:
         p = doc.add_paragraph()
         contact_text = ' | '.join([
@@ -86,7 +94,7 @@ def generate_docx(resume_data: dict, template: str = "professional") -> BytesIO:
         run.font.size = Pt(10 if template == "minimal" else 11)
         run.font.name = 'Calibri'
         p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    
+
     # Add professional summary
     summary = resume_data.get('summary', '')
     if summary:
@@ -99,7 +107,7 @@ def generate_docx(resume_data: dict, template: str = "professional") -> BytesIO:
         run.font.size = Pt(11 if template != "minimal" else 10)
         run.font.name = 'Calibri'
         p.paragraph_format.space_after = Pt(6)
-    
+
     # Add work experience
     experiences = resume_data.get('experiences', [])
     if experiences:
@@ -108,14 +116,14 @@ def generate_docx(resume_data: dict, template: str = "professional") -> BytesIO:
         run.bold = True
         run.font.size = Pt(12 if template != "minimal" else 11)
         run.font.name = 'Calibri'
-        
+
         for exp in experiences:
             p = doc.add_paragraph()
             run = p.add_run(f'{exp.get("job_title", "")} at {exp.get("company", "")}')
             run.bold = True
             run.font.size = Pt(11 if template != "minimal" else 10)
             run.font.name = 'Calibri'
-            
+
             dates = ''
             if exp.get('start_date'):
                 dates += exp['start_date']
@@ -128,7 +136,7 @@ def generate_docx(resume_data: dict, template: str = "professional") -> BytesIO:
                 run2 = p.add_run(dates)
                 run2.font.size = Pt(10 if template != "minimal" else 9)
                 run2.font.name = 'Calibri'
-            
+
             description = exp.get('description', '')
             if description:
                 p2 = doc.add_paragraph(style='List Bullet')
@@ -136,7 +144,7 @@ def generate_docx(resume_data: dict, template: str = "professional") -> BytesIO:
                 run3.font.size = Pt(10 if template != "minimal" else 9)
                 run3.font.name = 'Calibri'
                 p2.paragraph_format.space_after = Pt(3)
-    
+
     # Add education
     educations = resume_data.get('educations', [])
     if educations:
@@ -145,20 +153,20 @@ def generate_docx(resume_data: dict, template: str = "professional") -> BytesIO:
         run.bold = True
         run.font.size = Pt(12 if template != "minimal" else 11)
         run.font.name = 'Calibri'
-        
+
         for edu in educations:
             p = doc.add_paragraph()
             run = p.add_run(f'{edu.get("degree", "")} in {edu.get("field_of_study", "")}')
             run.bold = True
             run.font.size = Pt(11 if template != "minimal" else 10)
             run.font.name = 'Calibri'
-            
+
             institution = edu.get('institution', '')
             if institution:
                 run2 = p.add_run(f' at {institution}')
                 run2.font.size = Pt(10 if template != "minimal" else 9)
                 run2.font.name = 'Calibri'
-            
+
             dates = ''
             if edu.get('start_date'):
                 dates += edu['start_date']
@@ -168,7 +176,7 @@ def generate_docx(resume_data: dict, template: str = "professional") -> BytesIO:
                 run3 = p.add_run(dates)
                 run3.font.size = Pt(10 if template != "minimal" else 9)
                 run3.font.name = 'Calibri'
-            
+
             description = edu.get('description', '')
             if description:
                 p2 = doc.add_paragraph(style='List Bullet')
@@ -176,7 +184,7 @@ def generate_docx(resume_data: dict, template: str = "professional") -> BytesIO:
                 run4.font.size = Pt(10 if template != "minimal" else 9)
                 run4.font.name = 'Calibri'
                 p2.paragraph_format.space_after = Pt(3)
-    
+
     # Add projects
     projects = resume_data.get('projects', [])
     if projects:
@@ -185,20 +193,20 @@ def generate_docx(resume_data: dict, template: str = "professional") -> BytesIO:
         run.bold = True
         run.font.size = Pt(12 if template != "minimal" else 11)
         run.font.name = 'Calibri'
-        
+
         for proj in projects:
             p = doc.add_paragraph()
             run = p.add_run(proj.get('name', ''))
             run.bold = True
             run.font.size = Pt(11 if template != "minimal" else 10)
             run.font.name = 'Calibri'
-            
+
             tech = proj.get('technologies', '')
             if tech:
                 run2 = p.add_run(f' – {tech}')
                 run2.font.size = Pt(10 if template != "minimal" else 9)
                 run2.font.name = 'Calibri'
-            
+
             desc = proj.get('description', '')
             if desc:
                 p2 = doc.add_paragraph(style='List Bullet')
@@ -206,7 +214,7 @@ def generate_docx(resume_data: dict, template: str = "professional") -> BytesIO:
                 run3.font.size = Pt(10 if template != "minimal" else 9)
                 run3.font.name = 'Calibri'
                 p2.paragraph_format.space_after = Pt(2)
-            
+
             # Add URLs
             proj_url = proj.get('project_url', '')
             if proj_url:
@@ -215,7 +223,7 @@ def generate_docx(resume_data: dict, template: str = "professional") -> BytesIO:
                 run4.font.size = Pt(9 if template != "minimal" else 10)
                 run4.font.name = 'Calibri'
                 p3.paragraph_format.space_after = Pt(2)
-            
+
             github_url = proj.get('github_url', '')
             if github_url:
                 p4 = doc.add_paragraph()
@@ -223,7 +231,7 @@ def generate_docx(resume_data: dict, template: str = "professional") -> BytesIO:
                 run5.font.size = Pt(9 if template != "minimal" else 10)
                 run5.font.name = 'Calibri'
                 p4.paragraph_format.space_after = Pt(2)
-    
+
     # Add skills
     skills = resume_data.get('skills', [])
     if skills:
@@ -232,22 +240,22 @@ def generate_docx(resume_data: dict, template: str = "professional") -> BytesIO:
         run.bold = True
         run.font.size = Pt(12 if template != "minimal" else 11)
         run.font.name = 'Calibri'
-        
+
         tech_skills = [s.get('name', '') for s in skills if s.get('category') == 'technical']
         other_skills = [s.get('name', '') for s in skills if s.get('category') == 'other']
-        
+
         if tech_skills:
             p2 = doc.add_paragraph(style='List Bullet')
             run2 = p2.add_run(', '.join(tech_skills[:10]))
             run2.font.size = Pt(10 if template != "minimal" else 9)
             run2.font.name = 'Calibri'
-        
+
         if other_skills:
             p3 = doc.add_paragraph(style='List Bullet')
             run3 = p3.add_run(', '.join(other_skills[:10]))
             run3.font.size = Pt(10 if template != "minimal" else 9)
             run3.font.name = 'Calibri'
-    
+
     # Save to buffer
     buf = BytesIO()
     doc.save(buf)
@@ -255,27 +263,238 @@ def generate_docx(resume_data: dict, template: str = "professional") -> BytesIO:
     return buf
 
 
+def generate_pdf(resume_data: dict, template: str = "professional") -> BytesIO:
+    """Generate a PDF resume using ReportLab.
+
+    Args:
+        resume_data: Parsed resume content dict
+        template: Template name (professional, modern, minimal)
+
+    Returns:
+        BytesIO buffer containing the PDF file
+    """
+    buf = BytesIO()
+
+    # Create the PDF document
+    doc = SimpleDocTemplate(
+        buf,
+        pagesize=A4,
+        topMargin=0.75 * inch,
+        bottomMargin=0.75 * inch,
+        leftMargin=0.75 * inch,
+        rightMargin=0.75 * inch,
+    )
+
+    # Build styles
+    styles = getSampleStyleSheet()
+
+    # Custom styles
+    title_style = ParagraphStyle(
+        'CustomTitle',
+        parent=styles['Heading1'],
+        fontSize=16 if template != "minimal" else 14,
+        leading=20 if template != "minimal" else 18,
+        textColor=HexColor('#1a1a1a'),
+        alignment=TA_CENTER,
+        spaceAfter=6,
+    )
+
+    heading2_style = ParagraphStyle(
+        'CustomHeading2',
+        parent=styles['Heading2'],
+        fontSize=13 if template != "minimal" else 11,
+        leading=16 if template != "minimal" else 14,
+        textColor=HexColor('#1a1a1a'),
+        spaceBefore=12,
+        spaceAfter=6,
+    )
+
+    heading3_style = ParagraphStyle(
+        'CustomHeading3',
+        parent=styles['Heading3'],
+        fontSize=11 if template != "minimal" else 10,
+        leading=14 if template != "minimal" else 12,
+        textColor=HexColor('#2d3748'),
+        spaceBefore=8,
+        spaceAfter=4,
+    )
+
+    body_style = ParagraphStyle(
+        'CustomBody',
+        parent=styles['Normal'],
+        fontSize=10 if template != "minimal" else 9,
+        leading=13 if template != "minimal" else 12,
+        textColor=HexColor('#2d3748'),
+        spaceAfter=3,
+    )
+
+    contact_style = ParagraphStyle(
+        'CustomContact',
+        parent=styles['Normal'],
+        fontSize=9 if template != "minimal" else 10,
+        leading=12,
+        textColor=HexColor('#4a5568'),
+        alignment=TA_CENTER,
+        spaceAfter=2,
+    )
+
+    # Build story (content list)
+    story = []
+
+    # Personal information - name
+    personal_info = resume_data.get('personal_info', {})
+    if personal_info.get('full_name'):
+        story.append(Paragraph(personal_info['full_name'], title_style))
+        story.append(Spacer(1, 4))
+
+    # Contact information
+    contact_parts = []
+    for key in ['email', 'phone', 'location', 'linkedin_url', 'github_url', 'portfolio_url']:
+        if personal_info.get(key):
+            label_map = {
+                'email': 'Email',
+                'phone': 'Phone',
+                'location': 'Location',
+                'linkedin_url': 'LinkedIn',
+                'github_url': 'GitHub',
+                'portfolio_url': 'Portfolio',
+            }
+            contact_parts.append(f'<strong>{label_map[key]}:</strong> {personal_info[key]}')
+
+    if contact_parts:
+        story.append(Paragraph(' | '.join(contact_parts), contact_style))
+        story.append(Spacer(1, 4))
+
+    # Professional summary
+    summary = resume_data.get('summary', '')
+    if summary:
+        story.append(Paragraph('Professional Summary', heading2_style))
+        story.append(Paragraph(summary, body_style))
+        story.append(Spacer(1, 6))
+
+    # Work experience
+    experiences = resume_data.get('experiences', [])
+    if experiences:
+        story.append(Paragraph('Work Experience', heading2_style))
+
+        for exp in experiences:
+            job_title = exp.get('job_title', '')
+            company = exp.get('company', '')
+            description = exp.get('description', '')
+
+            # Job title and company
+            story.append(Paragraph(
+                f'<b>{job_title}</b> at {company}',
+                ParagraphStyle('ExpTitle', parent=body_style, fontSize=10 if template != "minimal" else 9, leading=13)
+            ))
+
+            # Dates
+            dates = ''
+            if exp.get('start_date'):
+                dates += exp['start_date']
+            if exp.get('end_date'):
+                if exp.get('current'):
+                    dates += ' (Current)'
+                else:
+                    dates += f' – {exp["end_date"]}'
+            if dates:
+                story.append(Paragraph(dates, ParagraphStyle('ExpDate', parent=body_style, fontSize=9, leading=12, textColor=HexColor('#4a5568'))))
+
+            # Description
+            if description:
+                story.append(Paragraph(description, body_style))
+
+            story.append(Spacer(1, 4))
+
+    # Education
+    educations = resume_data.get('educations', [])
+    if educations:
+        story.append(Paragraph('Education', heading2_style))
+
+        for edu in educations:
+            degree = edu.get('degree', '')
+            field = edu.get('field_of_study', '')
+            institution = edu.get('institution', '')
+            description = edu.get('description', '')
+
+            edu_text = f'{degree} in {field}' if degree and field else ''
+            if institution:
+                edu_text += f' at {institution}'
+
+            story.append(Paragraph(edu_text, ParagraphStyle('EduInfo', parent=body_style, fontSize=10 if template != "minimal" else 9, leading=13)))
+
+            if dates := (
+                (edu.get('start_date') or '') + ' – ' + (edu.get('end_date') or '')
+            ).strip(' – '):
+                story.append(Paragraph(dates.strip(' – '), ParagraphStyle('EduDate', parent=body_style, fontSize=9, leading=12, textColor=HexColor('#4a5568'))))
+
+            if description:
+                story.append(Paragraph(description, body_style))
+
+            story.append(Spacer(1, 4))
+
+    # Projects
+    projects = resume_data.get('projects', [])
+    if projects:
+        story.append(Paragraph('Projects', heading2_style))
+
+        for proj in projects:
+            name = proj.get('name', '')
+            description = proj.get('description', '')
+            technologies = proj.get('technologies', '')
+
+            if name:
+                story.append(Paragraph(name, ParagraphStyle('ProjName', parent=body_style, fontSize=10 if template != "minimal" else 9, leading=13)))
+
+            if technologies:
+                story.append(Paragraph(technologies, ParagraphStyle('ProjTech', parent=body_style, fontSize=9, leading=12, textColor=HexColor('#4a5568'))))
+
+            if description:
+                story.append(Paragraph(description, body_style))
+
+            story.append(Spacer(1, 4))
+
+    # Skills
+    skills = resume_data.get('skills', [])
+    if skills:
+        story.append(Paragraph('Skills', heading2_style))
+
+        tech_skills = [s.get('name', '') for s in skills if s.get('category') == 'technical']
+        other_skills = [s.get('name', '') for s in skills if s.get('category') == 'other']
+
+        if tech_skills:
+            story.append(Paragraph(', '.join(tech_skills[:10]), body_style))
+
+        if other_skills:
+            story.append(Paragraph(', '.join(other_skills[:10]), body_style))
+
+    # Build PDF
+    doc.build(story)
+    buf.seek(0)
+    return buf
+
+
 def generate_pdf_html(resume_data: dict, template: str = "professional") -> dict:
     """Generate HTML and CSS for PDF rendering.
-    
+
     Note: Actual PDF generation would require a library like WeasyPrint or ReportLab.
     This function returns the HTML/CSS that can be used with such a library.
-    
+
     Args:
         resume_data: Parsed resume content dict
         template: Template name
-    
+
     Returns:
         dict with html and css keys
     """
     # Build HTML based on template
     html_parts = []
-    
+
     # Personal info
     personal_info = resume_data.get('personal_info', {})
     if personal_info.get('full_name'):
         html_parts.append(f'<h1 style="text-align: center; margin-bottom: 0;">{personal_info["full_name"]}</h1>')
-    
+
     contact_parts = []
     for key in ['email', 'phone', 'location', 'linkedin_url', 'github_url', 'portfolio_url']:
         if personal_info.get(key):
@@ -288,16 +507,16 @@ def generate_pdf_html(resume_data: dict, template: str = "professional") -> dict
                 'portfolio_url': 'Portfolio',
             }
             contact_parts.append(f'<p style="margin: 2px 0; font-size: 10px;"><strong>{label_map[key]}:</strong> {personal_info[key]}</p>')
-    
+
     if contact_parts:
         html_parts.append('<div style="margin-bottom: 20px; text-align: center;">' + ''.join(contact_parts) + '</div>')
-    
+
     # Professional summary
     summary = resume_data.get('summary', '')
     if summary:
         html_parts.append(f'<h2 style="border-bottom: 1px solid #ddd; padding-bottom: 10px; margin-top: 20px;">Professional Summary</h2>')
         html_parts.append(f'<p style="line-height: 1.6; margin: 10px 0;">{summary}</p>')
-    
+
     # Work experience
     experiences = resume_data.get('experiences', [])
     if experiences:
@@ -317,7 +536,7 @@ def generate_pdf_html(resume_data: dict, template: str = "professional") -> dict
                 html_parts.append(f'<span style="font-size: 0.9em; color: #666;">{dates}</span>')
             html_parts.append(f'<p style="margin: 5px 0; line-height: 1.6;">{exp.get("description", "")}</p>')
             html_parts.append('</div>')
-    
+
     # Education
     educations = resume_data.get('educations', [])
     if educations:
@@ -334,7 +553,7 @@ def generate_pdf_html(resume_data: dict, template: str = "professional") -> dict
                 html_parts.append(f'<p style="font-size: 0.9em; color: #666; margin: 5px 0;">{dates}</p>')
             html_parts.append(f'<p style="margin: 5px 0; line-height: 1.6; font-size: 0.9em;">{edu.get("description", "")}</p>')
             html_parts.append('</div>')
-    
+
     # Projects
     projects = resume_data.get('projects', [])
     if projects:
@@ -347,41 +566,41 @@ def generate_pdf_html(resume_data: dict, template: str = "professional") -> dict
                 html_parts.append(f'<p style="font-size: 0.9em; color: #666; margin: 5px 0;">{tech}</p>')
             html_parts.append(f'<p style="margin: 5px 0; line-height: 1.6; font-size: 0.9em;">{proj.get("description", "")}</p>')
             html_parts.append('</div>')
-    
+
     # Skills
     skills = resume_data.get('skills', [])
     if skills:
-        html_parts.append('<h2 style="border-bottom: 1px solid #ddd; padding-bottom: 10px; margin-top: 20px;">Skills</h2')
+        html_parts.append('<h2 style="border-bottom: 1px solid #ddd; padding-bottom: 10px; margin-top: 20px;">Skills</h2>')
         tech_skills = [s.get('name', '') for s in skills if s.get('category') == 'technical']
         other_skills = [s.get('name', '') for s in skills if s.get('category') == 'other']
-        
+
         if tech_skills:
-            html_parts.append(f'<p style="margin: 5px 0;">Technologies: {", ".join(tech_skills[:10])}</p')
+            html_parts.append(f'<p style="margin: 5px 0;">Technologies: {", ".join(tech_skills[:10])}</p>')
         if other_skills:
-            html_parts.append(f'<p style="margin: 5px 0;">{", ".join(other_skills[:10])}</p')
-    
+            html_parts.append(f'<p style="margin: 5px 0;">{", ".join(other_skills[:10])}</p>')
+
     html = '<html><head><meta charset="UTF-8"><style>'
     css = f'''
-    @page {{
+    @page {
         size: A4;
         margin: {1.0 if template == "professional" else 0.75 if template == "modern" else 0.5}in 1.0in 1.0in 1.0in;
         font-family: Calibri, sans-serif;
-    }}
-    body {{
+    }
+    body {
         margin: 0;
         padding: 0 1in;
         font-family: Calibri, sans-serif;
         line-height: 1.6;
         color: #333;
-    }}
-    h1 {{ font-size: 16pt; text-align: center; margin-bottom: 8px; }}
-    h2 {{ font-size: 13pt; border-bottom: 1px solid #ddd; padding-bottom: 8px; margin-top: 20px; }}
-    h3 {{ font-size: 11pt; margin-top: 15px; }}
-    p {{ margin: 5px 0; }}
-    ul {{ margin: 5px 0; padding-left: 20px; }}
+    }
+    h1 { font-size: 16pt; text-align: center; margin-bottom: 8px; }
+    h2 { font-size: 13pt; border-bottom: 1px solid #ddd; padding-bottom: 8px; margin-top: 20px; }
+    h3 { font-size: 11pt; margin-top: 15px; }
+    p { margin: 5px 0; }
+    ul { margin: 5px 0; padding-left: 20px; }
     '''
     html_parts.append('</style></head><body>')
     html_parts.append(''.join(html_parts))
     html_parts.append('</body></html>')
-    
+
     return {'html': ''.join(html_parts), 'css': css}
