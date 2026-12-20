@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import CheckConstraint, DateTime, Text, func, Uuid
+from sqlalchemy import CheckConstraint, DateTime, Text, func, Uuid, ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .base import Base
@@ -14,10 +14,10 @@ class ResumeVersion(Base):
         Uuid, primary_key=True, default=uuid.uuid4
     )
     user_id: Mapped[Uuid] = mapped_column(
-        Uuid, nullable=False, index=True
+        Uuid, ForeignKey("users.id"), nullable=False, index=True
     )
     resume_id: Mapped[Uuid] = mapped_column(
-        Uuid, nullable=False
+        Uuid, ForeignKey("resumes.id"), nullable=False
     )
     name: Mapped[str] = mapped_column(
         Text, nullable=False
@@ -48,10 +48,10 @@ class ResumeVersion(Base):
     )
 
     user: Mapped["User"] = relationship(
-        back_populates="resume_versions", cascade="all, delete-orphan"
+        back_populates="resume_versions"
     )
     resume: Mapped["Resume"] = relationship(
-        back_populates="resume_versions", cascade="all, delete-orphan"
+        back_populates="resume_versions"
     )
 
     __table_args__ = (

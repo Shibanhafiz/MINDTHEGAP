@@ -27,28 +27,28 @@ class User(Base):
     )
 
     profile: Mapped["Profile"] = relationship(
-        back_populates="user", uselist=False, cascade="all, delete-orphan"
+        back_populates="user", uselist=False
     )
     role_record: Mapped["UserRole"] = relationship(
-        back_populates="user", uselist=False, cascade="all, delete-orphan"
+        back_populates="user", uselist=False
     )
     refresh_tokens: Mapped[list["RefreshToken"]] = relationship(
-        back_populates="user", cascade="all, delete-orphan"
+        back_populates="user", cascade="all"
     )
     user_skills: Mapped[list["UserSkill"]] = relationship(
-        back_populates="user", cascade="all, delete-orphan"
+        back_populates="user", cascade="all"
     )
     resumes: Mapped[list["Resume"]] = relationship(
-        back_populates="user", cascade="all, delete-orphan"
+        back_populates="user", cascade="all"
     )
     resume_analyses: Mapped[list["ResumeAnalysis"]] = relationship(
-        back_populates="user", cascade="all, delete-orphan"
+        back_populates="user", cascade="all"
     )
 
     resume_rewrites: Mapped[list["ResumeRewrite"]] = relationship(
-        back_populates="user", cascade="all, delete-orphan"
+        back_populates="user", cascade="all"
     )
 
     resume_versions: Mapped[list["ResumeVersion"]] = relationship(
-        back_populates="user", cascade="all, delete-orphan"
+        back_populates="user", cascade="all"
     )

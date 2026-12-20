@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import CheckConstraint, DateTime, Text, func, Uuid
+from sqlalchemy import CheckConstraint, DateTime, Text, func, Uuid, ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .base import Base
@@ -14,13 +14,13 @@ class ResumeRewrite(Base):
         Uuid, primary_key=True, default=uuid.uuid4
     )
     user_id: Mapped[Uuid] = mapped_column(
-        Uuid, nullable=False, index=True
+        Uuid, ForeignKey("users.id"), nullable=False, index=True
     )
     resume_id: Mapped[Uuid] = mapped_column(
-        Uuid, nullable=False
+        Uuid, ForeignKey("resumes.id"), nullable=False
     )
     job_description_id: Mapped[Uuid | None] = mapped_column(
-        Uuid, nullable=True, index=True
+        Uuid, ForeignKey("job_descriptions.id"), nullable=True, index=True
     )
     section: Mapped[str] = mapped_column(
         Text, nullable=False
@@ -51,13 +51,13 @@ class ResumeRewrite(Base):
     )
 
     user: Mapped["User"] = relationship(
-        back_populates="resume_rewrites", cascade="all, delete-orphan"
+        back_populates="resume_rewrites"
     )
     resume: Mapped["Resume"] = relationship(
-        back_populates="resume_rewrites", cascade="all, delete-orphan"
+        back_populates="resume_rewrites"
     )
     job_description: Mapped["JobDescription | None"] = relationship(
-        back_populates="resume_rewrites", cascade="all, delete-orphan"
+        back_populates="resume_rewrites"
     )
 
     __table_args__ = (

@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, Text, func, LargeBinary
+from sqlalchemy import DateTime, Text, func, LargeBinary, ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.types import Uuid
 
@@ -15,7 +15,7 @@ class Resume(Base):
         Uuid, primary_key=True, default=uuid.uuid4
     )
     user_id: Mapped[Uuid] = mapped_column(
-        Uuid, nullable=False
+        Uuid, ForeignKey("users.id"), nullable=False
     )
     original_filename: Mapped[str] = mapped_column(Text, nullable=False)
     display_name: Mapped[str] = mapped_column(Text, nullable=False)
@@ -43,13 +43,17 @@ class Resume(Base):
     )
 
     user: Mapped["User"] = relationship(
-        back_populates="resumes", cascade="all, delete-orphan"
+        back_populates="resumes"
     )
 
     resume_rewrites: Mapped[list["ResumeRewrite"]] = relationship(
-        back_populates="resume", cascade="all, delete-orphan"
+        back_populates="resume", cascade="all"
     )
 
     resume_versions: Mapped[list["ResumeVersion"]] = relationship(
-        back_populates="resume", cascade="all, delete-orphan"
+        back_populates="resume", cascade="all"
+    )
+
+    resume_analyses: Mapped[list["ResumeAnalysis"]] = relationship(
+        back_populates="resume", cascade="all"
     )
