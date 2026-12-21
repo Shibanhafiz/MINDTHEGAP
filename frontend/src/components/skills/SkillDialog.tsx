@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Button } from '../ui/Button';
 import { Input } from '../ui/Input';
 import type {
@@ -144,7 +145,7 @@ export function SkillDialog({
     onSubmit(skill ? common : { skill_id: skillId, ...common });
   };
 
-  return (
+  return createPortal(
     <div className="glass-backdrop-anim fixed inset-0 z-50 flex items-center justify-center bg-ink/40 backdrop-blur-sm p-4">
       <div className="contents">
       <div
@@ -302,6 +303,7 @@ export function SkillDialog({
         </form>
       </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

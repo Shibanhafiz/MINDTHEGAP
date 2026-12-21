@@ -1,4 +1,12 @@
-import { axios } from './apiClient';
+import axios from "axios";
+
+export {
+  api,
+  API_BASE_URL,
+  ApiError,
+  getCsrfToken,
+  SESSION_EXPIRED_EVENT,
+} from "./apiClient";
 
 // Resume Analysis API functions
 
@@ -63,7 +71,7 @@ export async function createResumeAnalysis(
 ) {
   try {
     const response = await axios.post<ResumeAnalysisResponse>(
-      '/api/v1/resume-analyses',
+      "/api/v1/resume-analyses",
       {
         resume_id: input.resume_id,
         job_description_id: input.job_description_id,
@@ -74,7 +82,7 @@ export async function createResumeAnalysis(
     return response.data;
   } catch (err: any) {
     const message =
-      err.response?.data?.message || err.message || 'Failed to create analysis';
+      err.response?.data?.message || err.message || "Failed to create analysis";
     onError?.(message);
     throw err;
   }
@@ -86,12 +94,12 @@ export async function listResumeAnalyses(
   onError?: (error: string) => void
 ) {
   try {
-    const response = await axios.get<ResumeAnalysisListResponse>('/api/v1/resume-analyses');
+    const response = await axios.get<ResumeAnalysisListResponse>("/api/v1/resume-analyses");
     onSuccess?.(response.data);
     return response.data;
   } catch (err: any) {
     const message =
-      err.response?.data?.message || err.message || 'Failed to list analyses';
+      err.response?.data?.message || err.message || "Failed to list analyses";
     onError?.(message);
     throw err;
   }
@@ -111,7 +119,7 @@ export async function getResumeAnalysis(
     return response.data;
   } catch (err: any) {
     const message =
-      err.response?.data?.message || err.message || 'Failed to retrieve analysis';
+      err.response?.data?.message || err.message || "Failed to retrieve analysis";
     onError?.(message);
     throw err;
   }
@@ -124,12 +132,12 @@ export async function deleteResumeAnalysis(
   onError?: (error: string) => void
 ) {
   try {
-    const response = await axios.delete<void>(`/api/v1/resume-analyses/${analysisId}`);
+    await axios.delete<void>(`/api/v1/resume-analyses/${analysisId}`);
     onSuccess?.();
     return;
   } catch (err: any) {
     const message =
-      err.response?.data?.message || err.message || 'Failed to delete analysis';
+      err.response?.data?.message || err.message || "Failed to delete analysis";
     onError?.(message);
     throw err;
   }
@@ -182,7 +190,7 @@ export async function createResumeRewrite(
 ) {
   try {
     const response = await axios.post<ResumeRewriteResponse>(
-      '/api/v1/resume-rewrites',
+      "/api/v1/resume-rewrites",
       {
         resume_id: input.resume_id,
         job_description_id: input.job_description_id,
@@ -194,7 +202,7 @@ export async function createResumeRewrite(
     return response.data;
   } catch (err: any) {
     const message =
-      err.response?.data?.message || err.message || 'Failed to create resume rewrite';
+      err.response?.data?.message || err.message || "Failed to create resume rewrite";
     onError?.(message);
     throw err;
   }
@@ -206,12 +214,12 @@ export async function listResumeRewrites(
   onError?: (error: string) => void
 ) {
   try {
-    const response = await axios.get<ResumeRewriteListResponse>('/api/v1/resume-rewrites');
+    const response = await axios.get<ResumeRewriteListResponse>("/api/v1/resume-rewrites");
     onSuccess?.(response.data);
     return response.data;
   } catch (err: any) {
     const message =
-      err.response?.data?.message || err.message || 'Failed to list resume rewrites';
+      err.response?.data?.message || err.message || "Failed to list resume rewrites";
     onError?.(message);
     throw err;
   }
@@ -231,7 +239,7 @@ export async function getResumeRewrite(
     return response.data;
   } catch (err: any) {
     const message =
-      err.response?.data?.message || err.message || 'Failed to retrieve resume rewrite';
+      err.response?.data?.message || err.message || "Failed to retrieve resume rewrite";
     onError?.(message);
     throw err;
   }
@@ -244,14 +252,31 @@ export async function deleteResumeRewrite(
   onError?: (error: string) => void
 ) {
   try {
-    const response = await axios.delete<void>(`/api/v1/resume-rewrites/${rewriteId}`);
+    await axios.delete<void>(`/api/v1/resume-rewrites/${rewriteId}`);
     onSuccess?.();
     return;
   } catch (err: any) {
     const message =
-      err.response?.data?.message || err.message || 'Failed to delete resume rewrite';
+      err.response?.data?.message || err.message || "Failed to delete resume rewrite";
     onError?.(message);
     throw err;
   }
 }
-"
+
+/** Delete a resume rewrite */
+export async function deleteResumeAnalysisOriginal(
+  analysisId: string,
+  onSuccess?: () => void,
+  onError?: (error: string) => void
+) {
+  try {
+    await axios.delete<void>(`/api/v1/resume-analyses/${analysisId}`);
+    onSuccess?.();
+    return;
+  } catch (err: any) {
+    const message =
+      err.response?.data?.message || err.message || "Failed to delete analysis";
+    onError?.(message);
+    throw err;
+  }
+}

@@ -1,0 +1,159 @@
+from io import BytesIO
+
+from docx import Document
+from fastapi.testclient import TestClient
+
+from app.main import create_app
+
+
+def _csrf(client):
+    response = client.get("/api/v1/auth/csrf")
+    return {"X-CSRF-Token": response.json()["csrf_token"]}
+
+
+def _signup_and_login(email: str) -> TestClient:
+    client = TestClient(create_app())
+    reg = client.post(
+        "/api/v1/auth/register",
+        json={"full_name": "Resume User", "email": email, "password": "Password1"},
+        headers=_csrf(client),
+    )
+    assert reg.status_code == 201
+    login = client.post(
+        "/api/v1/auth/login",
+        json={"email": email, "password": "Password1"},
+        headers=_csrf(client),
+    )
+    assert login.status_code == 200
+    return client
+
+
+def _make_docx_bytes(text: str = "Jane Doe\nPython developer\nSkills: Python SQL") -> bytes:
+    doc = Document()
+    for line in text.split("\n"):
+        doc.add_paragraph(line)
+    buf = BytesIO()
+    doc.save(buf)
+    return buf.getvalue()
+
+
+def _upload_resume(client: TestClient, *, filename: str = "resume.docx", data: bytes | None = None):
+    payload = data if data is not None else _make_docx_bytes()
+    return client.post(
+        "/api/v1/resumes/",
+        files={"file": (filename, payload, "application/vnd.openxmlformats-officedocument.wordprocessingml.document")},
+        headers=_csrf(client),
+    )
+
+
+def test_resume_routes_require_auth(client, db):
+    assert client.get("/api/v1/resumes/").status_code == 401
+    assert client.post("/api/v1/resumes/", headers=_csrf(client)).status_code == 401
+
+
+def test_resume_upload_list_rename_delete_and_ownership(client, db):
+    owner = _signup_and_login("owner-resume@example.com")
+    other = _signup_and_login("other-resume@example.com")
+
+    created = _upload_resume(owner)
+    assert created.status_code == 201
+    body = created.json()
+    resume_id = body["id"]
+    assert body["original_filename"] == "resume.docx"
+    assert body["file_type"] == "docx"
+    assert body["processing_status"] in {"completed", "pending"}
+
+    listed = owner.get("/api/v1/resumes/")
+    assert listed.status_code == 200
+    items = listed.json()
+    assert len(items) == 1
+    assert items[0]["id"] == resume_id
+
+    fetched = owner.get(f"/api/v1/resumes/{resume_id}")
+    assert fetched.status_code == 200
+    assert fetched.json()["id"] == resume_id
+
+    renamed = owner.patch(
+        f"/api/v1/resumes/{resume_id}",
+        params={"new_display_name": "My CV"},
+        headers=_csrf(owner),
+    )
+    assert renamed.status_code == 200
+    assert renamed.json()["display_name"] == "My CV"
+
+    # Other user cannot read/rename/delete owner's resume
+    assert other.get(f"/api/v1/resumes/{resume_id}").status_code == 404
+    assert other.patch(
+        f"/api/v1/resumes/{resume_id}",
+        params={"new_display_name": "Hacked"},
+        headers=_csrf(other),
+    ).status_code == 404
+    assert other.delete(f"/api/v1/resumes/{resume_id}", headers=_csrf(other)).status_code == 404
+
+    deleted = owner.delete(f"/api/v1/resumes/{resume_id}", headers=_csrf(owner))
+    assert deleted.status_code == 204
+    assert owner.get(f"/api/v1/resumes/{resume_id}").status_code == 404
+
+
+def test_resume_upload_validation_and_csrf(client, db):
+    owner = _signup_and_login("validate-resume@example.com")
+
+    # Missing CSRF
+    no_csrf = owner.post(
+        "/api/v1/resumes/",
+        files={"file": ("resume.docx", _make_docx_bytes(), "application/vnd.openxmlformats-officedocument.wordprocessingml.document")},
+    )
+    assert no_csrf.status_code == 403
+
+    # Bad extension
+    bad_ext = owner.post(
+        "/api/v1/resumes/",
+        files={"file": ("resume.txt", b"hello", "text/plain")},
+        headers=_csrf(owner),
+    )
+    assert bad_ext.status_code in {400, 415, 422}
+
+    # Empty file
+    empty = owner.post(
+        "/api/v1/resumes/",
+        files={"file": ("resume.docx", b"", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")},
+        headers=_csrf(owner),
+    )
+    assert empty.status_code in {400, 413, 415, 422}
+
+    # Too large
+    too_large = owner.post(
+        "/api/v1/resumes/",
+        files={"file": ("resume.docx", b"PK\x03\x04" + b"a" * (5 * 1024 * 1024 + 10), "application/vnd.openxmlformats-officedocument.wordprocessingml.document")},
+        headers=_csrf(owner),
+    )
+    assert too_large.status_code == 413
+
+
+def test_resume_analysis_requires_owned_resume_and_csrf(client, db):
+    owner = _signup_and_login("analysis-owner@example.com")
+    other = _signup_and_login("analysis-other@example.com")
+
+    created = _upload_resume(owner, filename="analysis.docx")
+    assert created.status_code == 201
+    resume_id = created.json()["id"]
+
+    # CSRF required
+    missing_csrf = owner.post(
+        "/api/v1/resume-analyses/",
+        json={"resume_id": resume_id, "job_description_text": "Need Python and SQL"},
+    )
+    assert missing_csrf.status_code == 403
+
+    # Other user cannot analyze owner's resume
+    other_attempt = other.post(
+        "/api/v1/resume-analyses/",
+        json={"resume_id": resume_id, "job_description_text": "Need Python and SQL"},
+        headers=_csrf(other),
+    )
+    assert other_attempt.status_code in {403, 404}
+
+    # Owner can list (empty or created depending on service contract)
+    listed = owner.get("/api/v1/resume-analyses/")
+    assert listed.status_code == 200
+    assert isinstance(listed.json(), list)

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
-import { api } from '../lib/api';
+import { api, SESSION_EXPIRED_EVENT } from '../lib/api';
 import {
   AuthContext,
   describeError,
@@ -25,7 +25,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setError(null);
     try {
       const data = await api.get<{ user: AuthUser }>('/api/v1/auth/me');
-      setUser(data.user);
+      setUser((data as any).user);
       setStatus('authenticated');
     } catch (err) {
       setUser(null);
@@ -43,6 +43,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     markSessionInitialized();
     void refresh();
   }, [refresh]);
+
+  // A rejected refresh during background API calls ends the session. Reset auth
+  // state so ProtectedRoute redirects to /login instead of leaving a stale shell.
+  useEffect(() => {
+    const onSessionExpired = () => {
+      setUser(null);
+      setStatus('unauthenticated');
+      setError(null);
+    };
+    window.addEventListener(SESSION_EXPIRED_EVENT, onSessionExpired);
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, onSessionExpired);
+  }, []);
 
   const register = useCallback(
     async (input: RegisterInput): Promise<AuthResult> => {

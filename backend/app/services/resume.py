@@ -9,29 +9,29 @@ Responsibilities:
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import uuid
+from datetime import datetime, timezone
 from io import BytesIO
 
-import aiofiles
+from docx import Document as DocxDocument
 from fastapi import HTTPException, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from pdfminer.high_level import extract_text as pdf_extract_text
-from pdfminer.pdfparser import PDFParser
-from pdfminer.pdfdocument import PDFDocument
-from pdfminer.pdfinterp import PDFResourceManager, PDFPageInterpreter
-from pdfminer.converter import PDFConverter
-from pdfminer.layout import LAParams
-from docx import Document as DocxDocument
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
 
-from app.core.config import get_settings
 from app.core.errors import AppError
-from app.database.connection import get_migration_url, get_session_factory
 from app.models import Resume, User
-from app.schemas.resume import ResumeCreate, ResumeResponse, ResumeUpdate
+
+
+def _open_session(db_session_factory):
+    """Accept either a Session or a session factory/callable."""
+    if hasattr(db_session_factory, 'execute'):
+        return db_session_factory, False
+    session = db_session_factory()
+    return session, True
 
 # Maximum file size: 5 MB
 MAX_FILE_BYTES = 5 * 1024 * 1024  # 5 MB
@@ -236,7 +236,7 @@ async def process_resume_upload(
         )
 
     # --- DB operations ---
-    factory = db_session_factory()
+    factory, should_close = _open_session(db_session_factory)
     try:
         # Check if the user already has a resume; if so, we replace it.
         stmt = select(Resume).where(Resume.user_id == user.id)
@@ -282,7 +282,8 @@ async def process_resume_upload(
             detail="A resume with this name already exists for your account.",
         )
     finally:
-        factory.close()
+        if should_close:
+            factory.close()
 
 
 def _extract_structured_data(extracted_text: str) -> dict:
@@ -498,7 +499,7 @@ async def get_user_resumes(
     user: User, db_session_factory
 ) -> list[Resume]:
     """Return all resumes for the authenticated user, newest first."""
-    factory = db_session_factory()
+    factory, should_close = _open_session(db_session_factory)
     try:
         stmt = select(Resume).where(Resume.user_id == user.id).order_by(
             Resume.created_at.desc()
@@ -506,20 +507,22 @@ async def get_user_resumes(
         resumes = factory.scalars(stmt).all()
         return resumes
     finally:
-        factory.close()
+        if should_close:
+            factory.close()
 
 
 async def get_resume(
     resume_id: uuid.UUID, user: User, db_session_factory
 ) -> Resume | None:
     """Return the resume with the given ID if it belongs to the user."""
-    factory = db_session_factory()
+    factory, should_close = _open_session(db_session_factory)
     try:
         stmt = select(Resume).where(Resume.id == resume_id, Resume.user_id == user.id)
         resume = factory.scalar(stmt)
         return resume
     finally:
-        factory.close()
+        if should_close:
+            factory.close()
 
 
 async def delete_user_resume(
@@ -529,7 +532,7 @@ async def delete_user_resume(
 
     Raises HTTPException 404 if the resume does not belong to the user.
     """
-    factory = db_session_factory()
+    factory, should_close = _open_session(db_session_factory)
     try:
         stmt = select(Resume).where(Resume.id == resume_id, Resume.user_id == user.id)
         resume = factory.scalar(stmt)
@@ -538,7 +541,8 @@ async def delete_user_resume(
         factory.delete(resume)
         factory.commit()
     finally:
-        factory.close()
+        if should_close:
+            factory.close()
 
 
 async def update_resume_rename(
@@ -548,7 +552,7 @@ async def update_resume_rename(
 
     Raises HTTPException 404 if the resume does not belong to the user.
     """
-    factory = db_session_factory()
+    factory, should_close = _open_session(db_session_factory)
     try:
         stmt = select(Resume).where(Resume.id == resume_id, Resume.user_id == user.id)
         resume = factory.scalar(stmt)
@@ -561,7 +565,8 @@ async def update_resume_rename(
         factory.refresh(resume)
         return resume
     finally:
-        factory.close()
+        if should_close:
+            factory.close()
 
 
 # Expose the HTTPException for use in the API routes

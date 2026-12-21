@@ -2,7 +2,8 @@ import uuid
 from datetime import datetime
 from typing import Optional, List
 
-from pydantic import BaseModel, Field
+from typing import Any
+from pydantic import BaseModel, Field, field_validator
 
 
 class ResumeRewriteCreate(BaseModel):
@@ -34,6 +35,13 @@ class ResumeRewriteResponse(BaseModel):
     job_description_id: Optional[str] = Field(
         default=None, description="Job description ID, if any"
     )
+
+    @field_validator("id", "user_id", "resume_id", "job_description_id", mode="before")
+    @classmethod
+    def _coerce_uuid_str(cls, value: Any) -> Any:
+        if value is None:
+            return value
+        return str(value)
     section: str
     original_content: str
     rewritten_content: str

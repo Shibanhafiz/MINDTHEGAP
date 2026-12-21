@@ -1,10 +1,13 @@
 import json
 import base64
+import uuid
+from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 from starlette.responses import StreamingResponse
 
-from app.api.deps import get_current_user, get_db_session
+from app.api.deps import get_current_user, get_db_session, require_csrf
 from app.models import Resume, ResumeVersion, User
 from app.schemas.resume_version import ResumeVersionCreate
 from app.services.resume_export import generate_docx, generate_pdf, generate_pdf_html
@@ -13,7 +16,7 @@ from app.services.resume import get_resume
 router = APIRouter(tags=["resume-export"])
 
 
-@router.post("/export/docx", status_code=200)
+@router.post("/export/docx", status_code=200, dependencies=[Depends(require_csrf)])
 async def export_docx(
     resume_id: str,
     template: str = "professional",
@@ -25,7 +28,9 @@ async def export_docx(
     Generates a professional DOCX file using python-docx with template-specific styling.
     """
     # Verify ownership
-    resume = get_resume(session, uuid.UUID(resume_id))
+    resume = await get_resume(uuid.UUID(resume_id), current_user, session)
+    if resume is None:
+        raise HTTPException(status_code=404, detail="Resume not found.")
 
     # Get the latest version or use current resume data
     stmt = select(ResumeVersion).where(ResumeVersion.resume_id == uuid.UUID(resume_id)).order_by(
@@ -52,7 +57,7 @@ async def export_docx(
     )
 
 
-@router.post("/export/pdf", status_code=200)
+@router.post("/export/pdf", status_code=200, dependencies=[Depends(require_csrf)])
 async def export_pdf(
     resume_id: str,
     template: str = "professional",
@@ -66,7 +71,9 @@ async def export_pdf(
     multi-page support, and correct page breaks.
     """
     # Verify ownership
-    resume = get_resume(session, uuid.UUID(resume_id))
+    resume = await get_resume(uuid.UUID(resume_id), current_user, session)
+    if resume is None:
+        raise HTTPException(status_code=404, detail="Resume not found.")
 
     # Get the latest version or use current resume data
     stmt = select(ResumeVersion).where(ResumeVersion.resume_id == uuid.UUID(resume_id)).order_by(

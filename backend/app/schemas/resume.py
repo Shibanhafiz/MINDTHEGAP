@@ -1,7 +1,8 @@
 from datetime import datetime
-from typing import List, Optional
+import json
+from typing import Any, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class ResumeStructuredData(BaseModel):
@@ -38,6 +39,13 @@ class ResumeResponse(BaseModel):
 
     id: str
     user_id: str
+
+    @field_validator("id", "user_id", mode="before")
+    @classmethod
+    def _coerce_uuid_str(cls, value: Any) -> Any:
+        if value is None:
+            return value
+        return str(value)
     original_filename: str
     display_name: str
     file_type: str
@@ -54,6 +62,19 @@ class ResumeResponse(BaseModel):
     updated_at: datetime
 
     model_config = {"from_attributes": True}
+
+    @field_validator("structured_data", mode="before")
+    @classmethod
+    def _parse_structured_data(cls, value: Any) -> Any:
+        if value is None or isinstance(value, dict):
+            return value
+        if isinstance(value, str):
+            try:
+                parsed = json.loads(value)
+            except json.JSONDecodeError:
+                return None
+            return parsed if isinstance(parsed, dict) else None
+        return value
 
 
 class ResumeCreate(BaseModel):

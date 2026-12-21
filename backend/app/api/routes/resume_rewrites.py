@@ -28,7 +28,7 @@ router = APIRouter(tags=["resume-rewrites"])
 
 
 @router.post(
-    "/", response_model=ResumeRewriteResponse, status_code=status.HTTP_201_CREATED
+    "/", response_model=ResumeRewriteResponse, status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_csrf)]
 )
 async def create_resume_rewrite_endpoint(
     input: ResumeRewriteCreate,

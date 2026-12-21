@@ -25,7 +25,7 @@ router = APIRouter(tags=["resume-versions"])
 
 
 @router.post(
-    "/", response_model=ResumeVersionResponse, status_code=status.HTTP_201_CREATED
+    "/", response_model=ResumeVersionResponse, status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_csrf)]
 )
 async def create_resume_version_endpoint(
     input: ResumeVersionCreate,
@@ -39,7 +39,9 @@ async def create_resume_version_endpoint(
     - Returns the full version record.
     """
     # Verify ownership
-    resume = get_resume(session, uuid.UUID(str(input.resume_id)))
+    resume = await get_resume(uuid.UUID(str(input.resume_id)), current_user, session)
+    if resume is None:
+        raise HTTPException(status_code=404, detail="Resume not found.")
 
     version = create_resume_version(
         db=session,
@@ -81,7 +83,7 @@ async def retrieve_resume_version(
     return version
 
 
-@router.put("/{version_id}", response_model=ResumeVersionResponse)
+@router.put("/{version_id}", response_model=ResumeVersionResponse, dependencies=[Depends(require_csrf)])
 async def update_resume_version_endpoint(
     version_id: uuid.UUID,
     input: ResumeVersionCreate,

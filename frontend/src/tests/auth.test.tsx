@@ -1,15 +1,23 @@
 import { useState } from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthProvider } from '../context/AuthProvider';
 import { useAuth } from '../hooks/useAuth';
+import { ApiError, SESSION_EXPIRED_EVENT } from '../lib/api';
 
-const fetchMock = vi.fn();
+const apiMock = vi.hoisted(() => ({
+  get: vi.fn(),
+  post: vi.fn(),
+  patch: vi.fn(),
+  put: vi.fn(),
+  delete: vi.fn(),
+}));
 
-function jsonResponse(body: unknown, status = 200, ok = true): Response {
-  return { ok, status, text: async () => JSON.stringify(body) } as Response;
-}
+vi.mock('../lib/api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../lib/api')>();
+  return { ...actual, api: apiMock };
+});
 
 const mePayload = { user: { id: 'u1', email: 'student@example.com', full_name: 'Student' } };
 
@@ -36,37 +44,49 @@ function renderProbe() {
 }
 
 beforeEach(() => {
-  vi.stubGlobal('fetch', fetchMock);
-  fetchMock.mockReset();
+  apiMock.get.mockReset();
+  apiMock.post.mockReset();
+  apiMock.patch.mockReset();
+  apiMock.put.mockReset();
+  apiMock.delete.mockReset();
 });
-
-afterEach(() => vi.unstubAllGlobals());
 
 describe('AuthProvider initialization', () => {
   it('restores a session from GET /auth/me', async () => {
-    fetchMock.mockResolvedValue(jsonResponse(mePayload));
+    apiMock.get.mockResolvedValue(mePayload);
 
     renderProbe();
 
     expect(await screen.findByText('student@example.com')).toBeDefined();
     expect(screen.getByTestId('status').textContent).toBe('authenticated');
+    expect(apiMock.get).toHaveBeenCalledWith('/api/v1/auth/me');
   });
 
   it('becomes unauthenticated when the API returns 401', async () => {
-    fetchMock.mockImplementation((url: string) => {
-      if (url.includes('/auth/refresh')) {
-        return Promise.resolve(jsonResponse({ detail: 'No session' }, 401, false));
-      }
-      return Promise.resolve(jsonResponse({ detail: 'Unauthorized' }, 401, false));
-    });
+    apiMock.get.mockRejectedValue(new ApiError('Session expired. Please sign in again.', 401));
 
     renderProbe();
 
     await waitFor(() => expect(screen.getByTestId('status').textContent).toBe('unauthenticated'));
+    expect(apiMock.get).toHaveBeenCalledWith('/api/v1/auth/me');
+  });
+
+  it('becomes unauthenticated when the API client reports an expired session', async () => {
+    apiMock.get.mockResolvedValue(mePayload);
+
+    renderProbe();
+    await waitFor(() => expect(screen.getByTestId('status').textContent).toBe('authenticated'));
+
+    act(() => {
+      window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+    });
+
+    await waitFor(() => expect(screen.getByTestId('status').textContent).toBe('unauthenticated'));
+    expect(screen.getByTestId('email').textContent).toBe('');
   });
 
   it('reports an unavailable backend as an error state', async () => {
-    fetchMock.mockRejectedValue(new Error('offline'));
+    apiMock.get.mockRejectedValue(new ApiError('Unable to reach the server. Please try again later.', 0));
 
     renderProbe();
 
@@ -75,11 +95,8 @@ describe('AuthProvider initialization', () => {
   });
 
   it('treats login as successful when /me fails after a successful login', async () => {
-    fetchMock.mockImplementation((url: string) => {
-      if (url.includes('/auth/login')) return Promise.resolve(jsonResponse({ ok: true }));
-      if (url.includes('/auth/csrf')) return Promise.resolve(jsonResponse({ csrf_token: 'x' }));
-      return Promise.resolve(jsonResponse({ detail: 'Server error' }, 500, false));
-    });
+    apiMock.get.mockRejectedValue(new ApiError('Server error', 500));
+    apiMock.post.mockResolvedValue({ ok: true });
 
     function LoginProbe() {
       const { login } = useAuth();
@@ -107,13 +124,16 @@ describe('AuthProvider initialization', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /go/i }));
     await waitFor(() => expect(screen.getByTestId('result').textContent).toBe('ok'));
+    expect(apiMock.post).toHaveBeenCalledWith('/api/v1/auth/login', {
+      email: 'a@example.com',
+      password: 'Password1',
+    });
+    expect(apiMock.get).toHaveBeenCalledWith('/api/v1/auth/me');
   });
 
   it('logs out and returns to the unauthenticated state', async () => {
-    fetchMock.mockImplementation((url: string) => {
-      if (url.includes('/auth/logout')) return Promise.resolve(jsonResponse({ message: 'Signed out.' }));
-      return Promise.resolve(jsonResponse(mePayload));
-    });
+    apiMock.get.mockResolvedValue(mePayload);
+    apiMock.post.mockResolvedValue({ message: 'Signed out.' });
 
     renderProbe();
     await waitFor(() => expect(screen.getByTestId('status').textContent).toBe('authenticated'));
@@ -122,9 +142,6 @@ describe('AuthProvider initialization', () => {
 
     await waitFor(() => expect(screen.getByTestId('status').textContent).toBe('unauthenticated'));
     expect(screen.getByTestId('email').textContent).toBe('');
-    expect(fetchMock).toHaveBeenCalledWith(
-      expect.stringContaining('/api/v1/auth/logout'),
-      expect.objectContaining({ method: 'POST' }),
-    );
+    expect(apiMock.post).toHaveBeenCalledWith('/api/v1/auth/logout');
   });
 });

@@ -1,55 +1,89 @@
+import { AxiosError, type AxiosAdapter, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { API_BASE_URL, ApiError, api } from '../lib/api';
+import { API_BASE_URL, ApiError, SESSION_EXPIRED_EVENT, api } from '../lib/api';
+import { axiosInstance } from '../lib/apiClient';
 
-const fetchMock = vi.fn();
+type MockReply = { data: unknown; status?: number } | Error;
+type MockRequest = (
+  method: string,
+  url: string,
+  config: InternalAxiosRequestConfig,
+) => MockReply | Promise<MockReply>;
 
-function jsonResponse(body: unknown, status = 200, ok = true): Response {
-  return { ok, status, text: async () => JSON.stringify(body) } as Response;
+const requestMock = vi.fn<MockRequest>();
+const originalAdapter = axiosInstance.defaults.adapter;
+
+function replyOk(data: unknown): MockReply {
+  return { data, status: 200 };
 }
 
+function replyError(status: number, data: unknown): MockReply {
+  return { data, status };
+}
+
+const mockAdapter: AxiosAdapter = async (config) => {
+  const method = (config.method ?? 'get').toUpperCase();
+  const url = `${config.baseURL ?? ''}${config.url ?? ''}`;
+  const reply = await requestMock(method, url, config);
+  if (reply instanceof Error) throw reply;
+
+  const status = reply.status ?? 200;
+  const response: AxiosResponse = {
+    data: reply.data,
+    status,
+    statusText: status >= 200 && status < 300 ? 'OK' : 'Error',
+    headers: {},
+    config,
+    request: {},
+  };
+  if (status >= 200 && status < 300) return response;
+  throw new AxiosError(`Request failed with status code ${status}`, 'ERR_BAD_REQUEST', config, {}, response);
+};
+
 beforeEach(() => {
-  vi.stubGlobal('fetch', fetchMock);
-  fetchMock.mockReset();
+  requestMock.mockReset();
+  axiosInstance.defaults.adapter = mockAdapter;
   document.cookie = 'mtg_csrf_token=csrf-123; path=/';
 });
 
 afterEach(() => {
-  vi.unstubAllGlobals();
+  axiosInstance.defaults.adapter = originalAdapter;
   document.cookie = 'mtg_csrf_token=; max-age=0; path=/';
 });
 
 describe('API client', () => {
   it('uses the centralized base URL and includes cookies on GET', async () => {
-    fetchMock.mockResolvedValue(jsonResponse({ id: 'u1' }));
+    requestMock.mockResolvedValue(replyOk({ id: 'u1' }));
 
     const result = await api.get<{ id: string }>('/api/v1/auth/me');
 
     expect(result.id).toBe('u1');
-    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const [method, url, config] = requestMock.mock.calls[0];
     expect(url).toBe(`${API_BASE_URL}/api/v1/auth/me`);
-    expect(init.method).toBe('GET');
-    expect(init.credentials).toBe('include');
-    expect((init.headers as Headers).get('X-CSRF-Token')).toBeNull();
+    expect(config.baseURL ?? '').toBe(API_BASE_URL);
+    expect(method).toBe('GET');
+    expect(config.withCredentials).toBe(true);
+    expect(config.headers.get('X-CSRF-Token')).toBeUndefined();
   });
 
   it('sends JSON and the CSRF header on mutations', async () => {
-    fetchMock.mockResolvedValue(jsonResponse({ ok: true }));
+    requestMock.mockResolvedValue(replyOk({ ok: true }));
 
     await api.post('/api/v1/auth/login', { email: 'a@example.com', password: 'secret1' });
 
-    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    const headers = init.headers as Headers;
-    expect(init.method).toBe('POST');
-    expect(headers.get('Content-Type')).toBe('application/json');
-    expect(headers.get('X-CSRF-Token')).toBe('csrf-123');
-    expect(JSON.parse(init.body as string)).toEqual({
+    const [method, url, config] = requestMock.mock.calls[0];
+    expect(url).toBe(`${API_BASE_URL}/api/v1/auth/login`);
+    expect(method).toBe('POST');
+    expect(config.headers.get('Content-Type')).toBe('application/json');
+    expect(config.headers.get('X-CSRF-Token')).toBe('csrf-123');
+    expect(JSON.parse(config.data as string)).toEqual({
       email: 'a@example.com',
       password: 'secret1',
     });
   });
 
   it('throws ApiError with the server detail for non-2xx responses', async () => {
-    fetchMock.mockResolvedValue(jsonResponse({ detail: 'Invalid credentials' }, 401, false));
+    requestMock.mockResolvedValue(replyError(401, { detail: 'Invalid credentials' }));
 
     await expect(api.post('/api/v1/auth/login', {})).rejects.toMatchObject({
       status: 401,
@@ -59,10 +93,12 @@ describe('API client', () => {
   });
 
   it('surfaces a structured validation message instead of the generic 422 detail', async () => {
-    fetchMock.mockResolvedValue(jsonResponse({
-      detail: 'Request validation failed',
-      errors: [{ loc: ['body', 'full_name'], msg: 'Full name must be between 2 and 100 characters.' }],
-    }, 422, false));
+    requestMock.mockResolvedValue(
+      replyError(422, {
+        detail: 'Request validation failed',
+        errors: [{ loc: ['body', 'full_name'], msg: 'Full name must be between 2 and 100 characters.' }],
+      }),
+    );
 
     await expect(api.post('/api/v1/auth/register', {})).rejects.toMatchObject({
       status: 422,
@@ -71,37 +107,76 @@ describe('API client', () => {
   });
 
   it('refreshes once and retries an eligible request after a 401', async () => {
-    fetchMock
-      .mockResolvedValueOnce(jsonResponse({ detail: 'Expired' }, 401, false))
-      .mockResolvedValueOnce(jsonResponse({ ok: true }))
-      .mockResolvedValueOnce(jsonResponse({ value: 42 }));
+    requestMock
+      .mockResolvedValueOnce(replyError(401, { detail: 'Expired' }))
+      .mockResolvedValueOnce(replyOk({ ok: true }))
+      .mockResolvedValueOnce(replyOk({ value: 42 }));
 
     const result = await api.get<{ value: number }>('/api/v1/profiles/me');
 
     expect(result.value).toBe(42);
-    expect(fetchMock).toHaveBeenCalledTimes(3);
-    expect(fetchMock.mock.calls[1][0]).toBe(`${API_BASE_URL}/api/v1/auth/refresh`);
+    expect(requestMock).toHaveBeenCalledTimes(3);
+    expect(requestMock.mock.calls[0][1]).toBe(`${API_BASE_URL}/api/v1/profiles/me`);
+    expect(requestMock.mock.calls[1][0]).toBe('POST');
+    expect(requestMock.mock.calls[1][1]).toBe(`${API_BASE_URL}/api/v1/auth/refresh`);
+    expect(requestMock.mock.calls[2][1]).toBe(`${API_BASE_URL}/api/v1/profiles/me`);
   });
 
   it('does not loop when refresh fails', async () => {
-    fetchMock
-      .mockResolvedValueOnce(jsonResponse({ detail: 'Expired' }, 401, false))
-      .mockResolvedValueOnce(jsonResponse({ detail: 'No session' }, 401, false));
+    requestMock
+      .mockResolvedValueOnce(replyError(401, { detail: 'Expired' }))
+      .mockResolvedValueOnce(replyError(401, { detail: 'No session' }));
 
     await expect(api.get('/api/v1/profiles/me')).rejects.toMatchObject({
       status: 401,
       message: 'Session expired. Please sign in again.',
     });
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(requestMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('signals session expiration when the refresh is rejected', async () => {
+    const listener = vi.fn();
+    window.addEventListener(SESSION_EXPIRED_EVENT, listener);
+    try {
+      requestMock
+        .mockResolvedValueOnce(replyError(401, { detail: 'Expired' }))
+        .mockResolvedValueOnce(replyError(401, { detail: 'No session' }));
+
+      await expect(api.get('/api/v1/profiles/me')).rejects.toMatchObject({
+        status: 401,
+        message: 'Session expired. Please sign in again.',
+      });
+      expect(listener).toHaveBeenCalledTimes(1);
+    } finally {
+      window.removeEventListener(SESSION_EXPIRED_EVENT, listener);
+    }
+  });
+
+  it('does not signal session expiration when refresh fails at the network layer', async () => {
+    const listener = vi.fn();
+    window.addEventListener(SESSION_EXPIRED_EVENT, listener);
+    try {
+      requestMock
+        .mockResolvedValueOnce(replyError(401, { detail: 'Expired' }))
+        .mockRejectedValueOnce(new Error('offline'));
+
+      await expect(api.get('/api/v1/profiles/me')).rejects.toMatchObject({
+        status: 0,
+        message: 'Unable to reach the server. Please try again later.',
+      });
+      expect(listener).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener(SESSION_EXPIRED_EVENT, listener);
+    }
   });
 
   it('shares one CSRF bootstrap request across parallel calls', async () => {
     document.cookie = 'mtg_csrf_token=; max-age=0; path=/';
-    fetchMock.mockImplementation((url: string) => {
+    requestMock.mockImplementation((_method, url) => {
       if (url.includes('/auth/csrf')) {
-        return Promise.resolve(jsonResponse({ csrf_token: 'csrf-123' }));
+        return replyOk({ csrf_token: 'csrf-123' });
       }
-      return Promise.resolve(jsonResponse({ ok: true }));
+      return replyOk({ ok: true });
     });
 
     await Promise.all([
@@ -110,23 +185,24 @@ describe('API client', () => {
       api.get('/api/v1/gap-analysis'),
     ]);
 
-    const csrfCalls = fetchMock.mock.calls.filter(([url]) => String(url).includes('/auth/csrf'));
+    const csrfCalls = requestMock.mock.calls.filter(([, url]) => String(url).includes('/auth/csrf'));
     expect(csrfCalls.length).toBe(1);
   });
 
   it('does not log a user out when refresh fails at the network layer', async () => {
-    fetchMock
-      .mockResolvedValueOnce(jsonResponse({ detail: 'Expired' }, 401, false))
+    requestMock
+      .mockResolvedValueOnce(replyError(401, { detail: 'Expired' }))
       .mockRejectedValueOnce(new Error('offline'));
 
     await expect(api.get('/api/v1/profiles/me')).rejects.toMatchObject({
       status: 0,
       message: 'Unable to reach the server. Please try again later.',
     });
+    expect(requestMock).toHaveBeenCalledTimes(2);
   });
 
   it('reports an unavailable backend clearly', async () => {
-    fetchMock.mockRejectedValue(new Error('offline'));
+    requestMock.mockRejectedValue(new Error('offline'));
 
     await expect(api.get('/api/v1/auth/me')).rejects.toMatchObject({
       status: 0,

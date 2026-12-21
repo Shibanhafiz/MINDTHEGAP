@@ -1,3 +1,4 @@
+import os
 import uuid
 from fastapi import APIRouter, UploadFile, Depends, Path, HTTPException, status
 from sqlalchemy.orm import Session
@@ -16,7 +17,12 @@ from app.schemas.resume import ResumeCreate, ResumeResponse, ResumeUpdate
 router = APIRouter(tags=["resumes"])
 
 
-@router.post("/", response_model=ResumeResponse, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/",
+    response_model=ResumeResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_csrf)],
+)
 async def create_resume(
     file: UploadFile,
     current_user: User = Depends(get_current_user),
@@ -56,7 +62,7 @@ async def retrieve_resume(
 
     Raises 404 if the resume does not belong to the user.
     """
-    resume = await get_resume(uuid.UUID(resume_id), current_user, session)
+    resume = await get_resume(resume_id, current_user, session)
     if resume is None:
         raise HTTPException(status_code=404, detail="Resume not found.")
     return ResumeResponse.from_orm(resume)
@@ -74,12 +80,16 @@ async def rename_resume(
     Raises 404 if the resume does not belong to the user.
     """
     resume = await update_resume_rename(
-        uuid.UUID(resume_id), new_display_name, current_user, session
+        resume_id, new_display_name, current_user, session
     )
     return ResumeResponse.from_orm(resume)
 
 
-@router.delete("/{resume_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{resume_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_csrf)],
+)
 async def delete_resume(
     resume_id: uuid.UUID,
     current_user: User = Depends(get_current_user),
@@ -89,7 +99,7 @@ async def delete_resume(
 
     Raises 404 if the resume does not belong to the user.
     """
-    await delete_user_resume(uuid.UUID(resume_id), current_user, session)
+    await delete_user_resume(resume_id, current_user, session)
     return None
 
 
@@ -106,7 +116,7 @@ async def download_resume(
     Prevents cross-user downloads by verifying ownership.
     Returns the original PDF or DOCX document.
     """
-    resume = await get_resume(uuid.UUID(resume_id), current_user, session)
+    resume = await get_resume(resume_id, current_user, session)
     if resume is None:
         raise HTTPException(status_code=404, detail="Resume not found.")
 

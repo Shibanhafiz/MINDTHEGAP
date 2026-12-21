@@ -8,6 +8,7 @@ import {
   IconGitHub,
   IconHome,
   IconMore,
+  IconResume,
   IconRoadmap,
   IconShield,
   IconSkill,
@@ -31,6 +32,8 @@ const iconMap: Record<string, React.ComponentType<IconProps>> = {
   '/profile': IconUser,
   '/github': IconGitHub,
   '/roadmap': IconRoadmap,
+  '/resume': IconResume,
+  '/resume-analyses': IconResume,
   '/admin': IconShield,
 };
 
@@ -85,6 +88,8 @@ export const BottomNav = () => {
     { to: '/opportunities', label: 'Opportunities' },
     { to: '/profile', label: 'Profile' },
     { to: '/roadmap', label: 'Roadmap' },
+    { to: '/resume', label: 'Resume' },
+    { to: '/resume-analyses', label: 'Resume Analysis' },
     { to: '/github', label: 'GitHub' },
     ...(isAdmin ? [{ to: '/admin', label: 'Admin' }] : []),
   ];

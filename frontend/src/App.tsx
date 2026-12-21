@@ -19,6 +19,7 @@ import { AssessmentHistory } from './pages/AssessmentHistory';
 import { Career } from './pages/Career';
 import { CareerAnalysisDetail } from './pages/CareerAnalysisDetail';
 import { Roadmap } from './pages/Roadmap';
+import { ResumeAnalysis } from './pages/ResumeAnalysis';
 import { Opportunities } from './pages/Opportunities';
 import { OpportunityDetail } from './pages/OpportunityDetail';
 import { AdminDashboard } from './pages/admin/AdminDashboard';
@@ -196,9 +197,7 @@ function App() {
               }
             />
 
-          </Route>
-  
-             <Route
+            <Route
               path="/resume-analyses"
               element={
                 <ProtectedRoute>
@@ -206,7 +205,54 @@ function App() {
                 </ProtectedRoute>
               }
             />
-        <Route path="*" element={<NotFound />} />
+
+            <Route
+              path="/admin"
+              element={
+                <AdminRoute>
+                  <AdminDashboard />
+                </AdminRoute>
+              }
+            />
+
+            <Route
+              path="/admin/users"
+              element={
+                <AdminRoute>
+                  <AdminUsers />
+                </AdminRoute>
+              }
+            />
+
+            <Route
+              path="/admin/questions"
+              element={
+                <AdminRoute>
+                  <AdminQuestions />
+                </AdminRoute>
+              }
+            />
+
+            <Route
+              path="/admin/opportunities"
+              element={
+                <AdminRoute>
+                  <AdminOpportunities />
+                </AdminRoute>
+              }
+            />
+
+            <Route
+              path="/admin/reports"
+              element={
+                <AdminRoute>
+                  <AdminReports />
+                </AdminRoute>
+              }
+            />
+          </Route>
+
+          <Route path="*" element={<NotFound />} />
         </Routes>
       </AuthProvider>
     </BrowserRouter>

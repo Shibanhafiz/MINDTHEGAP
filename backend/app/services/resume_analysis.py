@@ -24,9 +24,16 @@ from sqlalchemy.exc import IntegrityError
 
 from app.core.config import get_settings
 from app.core.errors import AppError
-from app.database.connection import get_session_factory
 from app.models import Resume, JobDescription, Skill, UserSkill, ResumeAnalysis
 from app.services.skill_extraction import extract_skills_from_text, ALIASES
+
+
+def _open_session(db_session_factory):
+    """Accept either a Session or a session factory/callable."""
+    if hasattr(db_session_factory, 'execute'):
+        return db_session_factory, False
+    session = db_session_factory()
+    return session, True
 
 
 # ---------------------------------------------------------------------------
@@ -503,7 +510,7 @@ async def create_resume_analysis(
     """
     from sqlalchemy.orm import Session as Session_
 
-    factory = db_session_factory()
+    factory, should_close = _open_session(db_session_factory)
     try:
         # Load related entities
         stmt = select(Resume).where(Resume.id == resume_id, Resume.user_id == user.id)
@@ -562,14 +569,15 @@ async def create_resume_analysis(
             status_code=409, detail="Unable to save analysis (integrity error)."
         )
     finally:
-        factory.close()
+        if should_close:
+            factory.close()
 
 
 async def get_user_resume_analyses(
     user_id: uuid.UUID, db_session_factory
 ) -> list[ResumeAnalysis]:
     """Return all analyses for the authenticated user, newest first."""
-    factory = db_session_factory()
+    factory, should_close = _open_session(db_session_factory)
     try:
         stmt = (
             select(ResumeAnalysis)
@@ -579,14 +587,15 @@ async def get_user_resume_analyses(
         analyses = factory.scalars(stmt).all()
         return list(analyses)
     finally:
-        factory.close()
+        if should_close:
+            factory.close()
 
 
 async def get_resume_analysis(
     analysis_id: uuid.UUID, user_id: uuid.UUID, db_session_factory
 ) -> ResumeAnalysis | None:
     """Return the analysis if it belongs to the user."""
-    factory = db_session_factory()
+    factory, should_close = _open_session(db_session_factory)
     try:
         stmt = (
             select(ResumeAnalysis)
@@ -595,14 +604,15 @@ async def get_resume_analysis(
         analysis = factory.scalar(stmt)
         return analysis
     finally:
-        factory.close()
+        if should_close:
+            factory.close()
 
 
 async def delete_resume_analysis(
     analysis_id: uuid.UUID, user_id: uuid.UUID, db_session_factory
 ) -> None:
     """Delete the user's analysis if it exists."""
-    factory = db_session_factory()
+    factory, should_close = _open_session(db_session_factory)
     try:
         stmt = (
             select(ResumeAnalysis)
@@ -615,4 +625,5 @@ async def delete_resume_analysis(
         factory.delete(analysis)
         factory.commit()
     finally:
-        factory.close()
+        if should_close:
+            factory.close()

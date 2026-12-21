@@ -11,17 +11,20 @@ from app.schemas.resume_analysis import (
     ResumeAnalysisList,
 )
 from app.services.resume_analysis import (
-    create_resume_analysis,
+    create_resume_analysis as create_resume_analysis_service,
     get_user_resume_analyses,
     get_resume_analysis,
-    delete_resume_analysis,
+    delete_resume_analysis as delete_resume_analysis_service,
 )
 
 router = APIRouter(tags=["resume-analyses"])
 
 
 @router.post(
-    "/", response_model=ResumeAnalysisResponse, status_code=status.HTTP_201_CREATED
+    "/",
+    response_model=ResumeAnalysisResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_csrf)],
 )
 async def create_resume_analysis(
     payload: ResumeAnalysisCreate,
@@ -35,7 +38,7 @@ async def create_resume_analysis(
     - Saves the result.
     - Returns the full analysis.
     """
-    analysis = await create_resume_analysis(
+    analysis = await create_resume_analysis_service(
         resume_id=payload.resume_id,
         job_description_id=payload.job_description_id,
         user=current_user,
@@ -85,7 +88,7 @@ async def delete_resume_analysis(
 
     Raises 404 if the analysis does not belong to the user.
     """
-    await delete_resume_analysis(
+    await delete_resume_analysis_service(
         uuid.UUID(str(analysis_id)), current_user.id, session
     )
     return None
