@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { Header } from './Header';
 import { Sidebar } from './Sidebar';
 import { BottomNav } from './BottomNav';
+import { ToastViewport } from '../ui/useToast';
 
 export const Layout = ({ children }: { children?: ReactNode }) => (
   <div className="min-h-screen">
@@ -22,5 +23,6 @@ export const Layout = ({ children }: { children?: ReactNode }) => (
       </main>
     </div>
     <BottomNav />
+    <ToastViewport />
   </div>
 );

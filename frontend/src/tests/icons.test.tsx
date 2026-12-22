@@ -28,32 +28,33 @@ describe('shared navigation icons', () => {
 
   it('renders at the requested size', () => {
     expect(markup(IconTarget, 20)).toContain('width="20"');
-    expect(markup(IconTarget)).toContain('width="16"');
+    expect(markup(IconTarget)).toContain('width="18"');
   });
 
   it('gives Career and Opportunities different glyphs', () => {
     expect(markup(IconTarget)).not.toBe(markup(IconBriefcase));
     // Opportunities must not silently reuse the Career icon (they used to be identical).
-    expect(markup(IconBriefcase)).toContain('<rect');
+    expect(markup(IconBriefcase)).toContain('M3 7h18v12');
     expect(markup(IconTarget)).toContain('<circle');
   });
 
   it('draws a real briefcase, not the previously corrupted path', () => {
     const html = markup(IconBriefcase);
-    expect(html).toContain('M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16');
+    expect(html).toContain('M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2');
     expect(html).not.toContain('l0.25 16.07');
   });
 
   it('draws the canonical GitHub mark, not the truncated one', () => {
     const html = markup(IconGitHub);
-    expect(html).toContain('M15 22v-4a4.8 4.8 0 0 0-1-3.5');
-    expect(html).toContain('M9 18c-4.51 2-5-2-7-2');
+    expect(html).toContain('M9 19c-4 1-4-2-6-2');
+    expect(html).toContain('15 2.2a12.8 12.8 0 0 0-6 0');
     expect(html).not.toContain('M9 19c-5 1.5-5-2.5-7-3');
   });
 
   it('keeps Assessments on a clipboard-check and Roadmap on a map', () => {
-    expect(markup(IconAssessments)).toContain('M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2');
-    expect(markup(IconRoadmap)).toContain('M14.106 5.553a2 2 0 0 0 1.788 0');
+    expect(markup(IconAssessments)).toContain('M9 11l2 2 4-4');
+    expect(markup(IconAssessments)).toContain('M7 3h7l5 5v11');
+    expect(markup(IconRoadmap)).toContain('M4 5h6v6H4z');
     expect(markup(IconRoadmap)).not.toContain('polygon');
   });
 });

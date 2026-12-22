@@ -8,6 +8,7 @@ import {
   IconLogOut,
   IconQuestions,
   IconReports,
+  IconResume,
   IconRoadmap,
   IconShield,
   IconSkill,
