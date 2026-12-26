@@ -1,21 +1,11 @@
-import { useEffect, useState, useRef, useCallback } from 'react';
-import { useParams, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { api } from '../../lib/api';
-import { useForm } from 'react-hook-form';
-import { yupResolver } from '@hookform/resolvers/yup';
-import * as yup from 'yup';
+import { useEffect, useState } from 'react';
+import { api } from '../lib/api';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import { EmptyState } from '../components/ui/EmptyState';
-import { Loading } from '../components/ui/Loading';
-import { Toggle } from '../components/ui/Toggle';
-import { apiErrorMessage } from '../lib/format';
-import { useAuth } from '../../context/AuthContext';
-import { useToast } from '../components/ui/useToast';
+import { useAuth } from '../hooks/useAuth';
+import { toast } from '../components/ui/useToast';
 import { Sidebar } from '../components/layout/Sidebar';
-import { useDisclosure } from '../components/ui/Dialog';
-import { useIntersectionObserver } from '../hooks/useIntersectionObserver';
-import { useMediaQuery } from '../hooks/useMediaQuery';
 
 interface PersonalInfo {
   full_name: string;
@@ -58,17 +48,6 @@ interface Skill {
   category: 'technical' | 'other';
 }
 
-interface ResumeSection {
-  type: 'personal' | 'summary' | 'experience' | 'education' | 'projects' | 'skills';
-  data: any;
-}
-
-interface Template {
-  id: string;
-  name: string;
-  description: string;
-}
-
 interface EditorState {
   personalInfo: PersonalInfo;
   summary: string;
@@ -78,16 +57,8 @@ interface EditorState {
   skills: Skill[];
 }
 
-interface TemplatePreview {
-  html: string;
-  css: string;
-}
-
 export const ResumeEditor = () => {
   const { user } = useAuth();
-  const navigate = useNavigate();
-  const location = useLocation();
-  const [searchParams] = useSearchParams();
 
   // State for editor
   const [showSetup, setShowSetup] = useState(true);
@@ -96,18 +67,27 @@ export const ResumeEditor = () => {
   const [showVersionManagement, setShowVersionManagement] = useState(false);
 
   // Editor state
-  const {
-    register,
-    handleSubmit,
-    formState: { errors, isSubmitting },
-    reset,
-  } = useForm<EditorState>({
-    resolver: yupResolver(yup.object({})),
+  const [values, setValues] = useState<EditorState>({
+    personalInfo: {
+      full_name: '',
+      email: '',
+      phone: '',
+      location: '',
+      linkedin_url: '',
+      github_url: '',
+      portfolio_url: '',
+    },
+    summary: '',
+    experiences: [],
+    educations: [],
+    projects: [],
+    skills: [],
   });
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Resume state
-  const [resumes, setResumes] = useState<Array<{ id: string; display_name: string }>>([]);
-  const [selectedResume, setSelectedResume] = useState<{ id: string; display_name: string } | null>(null);
+  const [resumes, setResumes] = useState<Array<{ id: string; display_name: string; file_type?: string }>>([]);
+  const [selectedResume, setSelectedResume] = useState<{ id: string; display_name: string; file_type?: string } | null>(null);
 
   // Template state
   const [selectedTemplate, setSelectedTemplate] = useState<'professional' | 'modern' | 'minimal'>('professional');
@@ -115,17 +95,17 @@ export const ResumeEditor = () => {
   const [previewCss, setPreviewCss] = useState<string>('');
 
   // Version management state
-  const [versions, setVersions] = useState<Array<{ id: string; name: string; version: number; created_at: string }>>([]);
+  const [versions, setVersions] = useState<Array<{ id: string; name: string; version: number; version_number?: number; created_at: string; template?: string; content?: unknown }>>([]);
   const [editingVersion, setEditingVersion] = useState<{ id: string | null; version: number } | null>(null);
-  const [newVersionName, setNewVersionName] = useState<string>('');
+  const [_newVersionName, _setNewVersionName] = useState<string>('');
 
   // Load resumes
   useEffect(() => {
     if (!user) return;
     async function fetchResumes() {
       try {
-        const response = await api.get<Array<{ id: string; display_name: string }>>('/api/v1/resumes');
-        setResumes(response.data);
+        const response = await api.get<Array<{ id: string; display_name: string; file_type?: string }>>('/api/v1/resumes');
+        setResumes(response);
       } catch (err) {
         console.error('Failed to fetch resumes:', err);
       }
@@ -138,8 +118,8 @@ export const ResumeEditor = () => {
     if (!selectedResume) return;
     async function fetchVersions() {
       try {
-        const response = await api.get(`/api/v1/resume-versions?resume_id=${selectedResume.id}`);
-        setVersions(response.data);
+        const response = await api.get<Array<{ id: string; name: string; version: number; version_number?: number; created_at: string; template?: string; content?: unknown }>>(`/api/v1/resume-versions?resume_id=${selectedResume?.id ?? ''}`);
+        setVersions(response);
       } catch (err) {
         console.error('Failed to fetch versions:', err);
       }
@@ -157,9 +137,9 @@ export const ResumeEditor = () => {
   const generatePreview = async (template: 'professional' | 'modern' | 'minimal') => {
     if (!selectedResume) return;
     try {
-      const response = await api.get(`/api/v1/resume-preview?resume_id=${selectedResume.id}&template=${template}`);
-      setPreviewHtml(response.data.html);
-      setPreviewCss(response.data.css);
+      const response = await api.get<{ html: string; css: string }>(`/api/v1/resume-preview?resume_id=${selectedResume.id}&template=${template}`);
+      setPreviewHtml(response.html);
+      setPreviewCss(response.css);
       setShowPreview(true);
     } catch (err) {
       console.error('Failed to generate preview:', err);
@@ -167,8 +147,10 @@ export const ResumeEditor = () => {
   };
 
   // Handle form submit - save editor content as a version
-  const onSubmit = async (values: EditorState) => {
+  const onSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
     if (!selectedResume) return;
+    setIsSubmitting(true);
     try {
       await api.post('/api/v1/resume-versions', {
         resume_id: selectedResume.id,
@@ -181,37 +163,40 @@ export const ResumeEditor = () => {
       });
       setShowEditor(false);
       setShowVersionManagement(true);
-      await api.listUserVersions();
-      useToast({
+      const refreshed = await api.get<Array<{ id: string; name: string; version: number; version_number?: number; created_at: string; template?: string; content?: unknown }>>(`/api/v1/resume-versions?resume_id=${selectedResume.id}`);
+      setVersions(refreshed);
+      toast({
         title: 'Version saved',
         description: 'Your resume version has been saved.',
         status: 'success',
         duration: 3000,
       });
     } catch (err: any) {
-      useToast({
+      toast({
         title: 'Save failed',
         description: err.message || 'Please try again.',
         status: 'error',
         duration: 5000,
       });
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
   // Delete a version
-  const deleteVersion = async (versionId: string) => {
+  const _deleteVersion = async (versionId: string) => {
     try {
       await api.delete(`/api/v1/resume-versions/${versionId}`);
-      await api.listUserVersions();
-      setVersions(prev => prev.filter(v => v.id !== versionId));
-      useToast({
+      const refreshed = await api.get<Array<{ id: string; name: string; version: number; version_number?: number; created_at: string; template?: string; content?: unknown }>>(`/api/v1/resume-versions?resume_id=${selectedResume?.id ?? ''}`);
+      setVersions(refreshed);
+      toast({
         title: 'Version deleted',
         description: 'The resume version has been deleted.',
         status: 'success',
         duration: 3000,
       });
     } catch (err: any) {
-      useToast({
+      toast({
         title: 'Delete failed',
         description: err.message || 'Please try again.',
         status: 'error',
@@ -224,28 +209,28 @@ export const ResumeEditor = () => {
   const exportPdf = async () => {
     if (!previewHtml) return;
     try {
-      const response = await api.post('/api/v1/resume-export-pdf', {
+      const response = await api.post<Blob>('/api/v1/resume-export-pdf', {
         template: selectedTemplate,
         html: previewHtml,
         css: previewCss,
       }, { responseType: 'blob' });
-      const blob = await response.data;
+      const blob = response as unknown as Blob;
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
       a.download = `resume-${new Date().toISOString().split('T')[0]}.pdf`;
       document.body.append(a);
       a.click();
-      document.body.remove(a);
+      a.remove();
       URL.revokeObjectURL(url);
-      useToast({
+      toast({
         title: 'PDF exported',
         description: 'Your resume has been exported as PDF.',
         status: 'success',
         duration: 3000,
       });
     } catch (err: any) {
-      useToast({
+      toast({
         title: 'PDF export failed',
         description: err.message || 'Please try again.',
         status: 'error',
@@ -258,28 +243,28 @@ export const ResumeEditor = () => {
   const exportDocx = async () => {
     if (!previewHtml) return;
     try {
-      const response = await api.post('/api/v1/resume-export-docx', {
+      const response = await api.post<Blob>('/api/v1/resume-export-docx', {
         template: selectedTemplate,
         html: previewHtml,
         css: previewCss,
       }, { responseType: 'blob' });
-      const blob = await response.data;
+      const blob = response as unknown as Blob;
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
       a.download = `resume-${new Date().toISOString().split('T')[0]}.docx`;
       document.body.append(a);
       a.click();
-      document.body.remove(a);
+      a.remove();
       URL.revokeObjectURL(url);
-      useToast({
+      toast({
         title: 'DOCX exported',
         description: 'Your resume has been exported as DOCX.',
         status: 'success',
         duration: 3000,
       });
     } catch (err: any) {
-      useToast({
+      toast({
         title: 'DOCX export failed',
         description: err.message || 'Please try again.',
         status: 'error',
@@ -288,12 +273,14 @@ export const ResumeEditor = () => {
     }
   };
 
+  void _deleteVersion;
+  void _newVersionName;
+  void _setNewVersionName;
+
   // Personal info display
   const personalDisplay = selectedResume
-    ? `${selectedResume.display_name} (${selectedResume.file_type.toUpperCase()})`
+    ? `${selectedResume.display_name} (${(selectedResume.file_type || 'file').toUpperCase()})`
     : 'No resume selected';
-
-  const isMobile = useMediaQuery('(max-width: 768px)');
 
   return (
     <div className="min-h-screen bg-background">
@@ -371,7 +358,7 @@ export const ResumeEditor = () => {
                     />
                     <div className="flex-1 min-w-0">
                       <p className="font-medium text-ink truncate">{resume.display_name}</p>
-                      <p className="text-xs text-muted">{resume.file_type.toUpperCase()} resume</p>
+                      <p className="text-xs text-muted">{(resume.file_type || 'file').toUpperCase()} resume</p>
                     </div>
                     <svg
                       width="16"
@@ -417,8 +404,8 @@ export const ResumeEditor = () => {
                   <div>
                     <label className="block text-sm text-accent-hover hover:underline">Full Name</label>
                     <input
-                      {...register('personalInfo.full_name')}
                       value={values.personalInfo.full_name}
+                      onChange={(e) => setValues(prev => ({ ...prev, personalInfo: { ...prev.personalInfo, full_name: e.target.value } }))}
                       className="w-full rounded-lg border border-border px-3 py-2 text-sm focus:ring-2 focus:ring-accent focus:border-accent"
                       placeholder="Full name"
                     />
@@ -426,9 +413,9 @@ export const ResumeEditor = () => {
                   <div>
                     <label className="block text-sm text-accent-hover hover:underline">Email</label>
                     <input
-                      {...register('personalInfo.email')}
                       type="email"
                       value={values.personalInfo.email}
+                      onChange={(e) => setValues(prev => ({ ...prev, personalInfo: { ...prev.personalInfo, email: e.target.value } }))}
                       className="w-full rounded-lg border border-border px-3 py-2 text-sm focus:ring-2 focus:ring-accent focus:border-accent"
                       placeholder="email@example.com"
                     />
@@ -439,9 +426,9 @@ export const ResumeEditor = () => {
                   <div>
                     <label className="block text-sm text-accent-hover hover:underline">Phone</label>
                     <input
-                      {...register('personalInfo.phone')}
                       type="tel"
                       value={values.personalInfo.phone}
+                      onChange={(e) => setValues(prev => ({ ...prev, personalInfo: { ...prev.personalInfo, phone: e.target.value } }))}
                       className="w-full rounded-lg border border-border px-3 py-2 text-sm focus:ring-2 focus:ring-accent focus:border-accent"
                       placeholder="+1 (555) 123-4567"
                     />
@@ -449,8 +436,8 @@ export const ResumeEditor = () => {
                   <div>
                     <label className="block text-sm text-accent-hover hover:underline">Location</label>
                     <input
-                      {...register('personalInfo.location')}
                       value={values.personalInfo.location}
+                      onChange={(e) => setValues(prev => ({ ...prev, personalInfo: { ...prev.personalInfo, location: e.target.value } }))}
                       className="w-full rounded-lg border border-border px-3 py-2 text-sm focus:ring-2 focus:ring-accent focus:border-accent"
                       placeholder="City, State"
                     />
@@ -461,9 +448,9 @@ export const ResumeEditor = () => {
                   <div>
                     <label className="block text-sm text-accent-hover hover:underline">LinkedIn</label>
                     <input
-                      {...register('personalInfo.linkedin_url')}
                       type="url"
                       value={values.personalInfo.linkedin_url}
+                      onChange={(e) => setValues(prev => ({ ...prev, personalInfo: { ...prev.personalInfo, linkedin_url: e.target.value } }))}
                       className="w-full rounded-lg border border-border px-3 py-2 text-sm focus:ring-2 focus:ring-accent focus:border-accent"
                       placeholder="https://linkedin.com/in/..."
                     />
@@ -471,9 +458,9 @@ export const ResumeEditor = () => {
                   <div>
                     <label className="block text-sm text-accent-hover hover:underline">GitHub</label>
                     <input
-                      {...register('personalInfo.github_url')}
                       type="url"
                       value={values.personalInfo.github_url}
+                      onChange={(e) => setValues(prev => ({ ...prev, personalInfo: { ...prev.personalInfo, github_url: e.target.value } }))}
                       className="w-full rounded-lg border border-border px-3 py-2 text-sm focus:ring-2 focus:ring-accent focus:border-accent"
                       placeholder="https://github.com/..."
                     />
@@ -483,9 +470,9 @@ export const ResumeEditor = () => {
                 <div>
                   <label className="block text-sm text-accent-hover hover:underline">Portfolio</label>
                   <input
-                    {...register('personalInfo.portfolio_url')}
                     type="url"
                     value={values.personalInfo.portfolio_url}
+                    onChange={(e) => setValues(prev => ({ ...prev, personalInfo: { ...prev.personalInfo, portfolio_url: e.target.value } }))}
                     className="w-full rounded-lg border border-border px-3 py-2 text-sm focus:ring-2 focus:ring-accent focus:border-accent"
                     placeholder="https://yourportfolio.com"
                   />
@@ -497,8 +484,8 @@ export const ResumeEditor = () => {
                 <h3 className="text-sm font-medium text-ink-muted mb-3">Professional Summary</h3>
                 <p className="text-sm text-muted mb-2">(Optional - use Phase 18 rewritten content)</p>
                 <textarea
-                  {...register('summary')}
                   value={values.summary}
+                  onChange={(e) => setValues(prev => ({ ...prev, summary: e.target.value }))}
                   rows={4}
                   className="w-full rounded-lg border border-border px-3 py-2 text-sm resize-none focus:ring-2 focus:ring-accent focus:border-accent"
                   placeholder="Write a compelling professional summary..."
@@ -533,14 +520,14 @@ export const ResumeEditor = () => {
                 </div>
 
                 {/* Experience entries */}
-                {values.experiences.map((exp, idx) => (
+                {values.experiences.map((_exp, idx) => (
                   <div key={idx} className="pt-4 border-t border-border/50">
                     <div className="grid grid-cols-2 gap-4 mb-3">
                       <div>
                         <label className="block text-xs text-accent-hover hover:underline">Job Title</label>
                         <input
-                          {...register(`experiences[${idx}].job_title`)}
                           value={values.experiences[idx].job_title}
+                          onChange={(e) => { const v = e.target.value; setValues(prev => ({ ...prev, experiences: prev.experiences.map((item, i) => i === idx ? { ...item, job_title: v } : item) })); }}
                           className="w-full rounded-lg border border-border px-2 py-1 text-sm focus:ring-2 focus:ring-accent focus:border-accent"
                           placeholder="Job title"
                         />
@@ -548,8 +535,8 @@ export const ResumeEditor = () => {
                       <div>
                         <label className="block text-xs text-accent-hover hover:underline">Company</label>
                         <input
-                          {...register(`experiences[${idx}].company`)}
                           value={values.experiences[idx].company}
+                          onChange={(e) => { const v = e.target.value; setValues(prev => ({ ...prev, experiences: prev.experiences.map((item, i) => i === idx ? { ...item, company: v } : item) })); }}
                           className="w-full rounded-lg border border-border px-2 py-1 text-sm focus:ring-2 focus:ring-accent focus:border-accent"
                           placeholder="Company"
                         />
@@ -559,18 +546,18 @@ export const ResumeEditor = () => {
                       <div>
                         <label className="block text-xs text-accent-hover hover:underline">Start Date</label>
                         <input
-                          {...register(`experiences[${idx}].start_date`)}
                           type="date"
                           value={values.experiences[idx].start_date}
+                          onChange={(e) => { const v = e.target.value; setValues(prev => ({ ...prev, experiences: prev.experiences.map((item, i) => i === idx ? { ...item, start_date: v } : item) })); }}
                           className="w-full rounded-lg border border-border px-2 py-1 text-sm focus:ring-2 focus:ring-accent focus:border-accent"
                         />
                       </div>
                       <div>
                         <label className="block text-xs text-accent-hover hover:underline">End Date</label>
                         <input
-                          {...register(`experiences[${idx}].end_date`)}
                           type="date"
-                          value={values.experiences[idx].end_date}
+                          value={values.experiences[idx].end_date ?? ''}
+                          onChange={(e) => { const v = e.target.value; setValues(prev => ({ ...prev, experiences: prev.experiences.map((item, i) => i === idx ? { ...item, end_date: v } : item) })); }}
                           className="w-full rounded-lg border border-border px-2 py-1 text-sm focus:ring-2 focus:ring-accent focus:border-accent"
                         />
                       </div>
@@ -578,9 +565,9 @@ export const ResumeEditor = () => {
                     <div>
                       <label className="block text-xs text-accent-hover hover:underline">Description</label>
                       <textarea
-                        {...register(`experiences[${idx}].description`)}
                         rows={2}
                         value={values.experiences[idx].description}
+                        onChange={(e) => { const v = e.target.value; setValues(prev => ({ ...prev, experiences: prev.experiences.map((item, i) => i === idx ? { ...item, description: v } : item) })); }}
                         className="w-full rounded-lg border border-border px-2 py-1 text-sm resize-none focus:ring-2 focus:ring-accent focus:border-accent"
                         placeholder="Key responsibilities and achievements..."
                       ></textarea>
@@ -596,7 +583,6 @@ export const ResumeEditor = () => {
                       className="mt-2 text-xs text-error hover:underline">
                         Remove
                       </button>
-                    </div>
                   </div>
                 ))}
 
@@ -632,14 +618,14 @@ export const ResumeEditor = () => {
                   </button>
                 </div>
 
-                {values.educations.map((edu, idx) => (
+                {values.educations.map((_edu, idx) => (
                   <div key={idx} className="pt-4 border-t border-border/50">
                     <div className="grid grid-cols-2 gap-4 mb-3">
                       <div>
                         <label className="block text-xs text-accent-hover hover:underline">Institution</label>
                         <input
-                          {...register(`educations[${idx}].institution`)}
                           value={values.educations[idx].institution}
+                          onChange={(e) => { const v = e.target.value; setValues(prev => ({ ...prev, educations: prev.educations.map((item, i) => i === idx ? { ...item, institution: v } : item) })); }}
                           className="w-full rounded-lg border border-border px-2 py-1 text-sm focus:ring-2 focus:ring-accent focus:border-accent"
                           placeholder="University name"
                         />
@@ -647,8 +633,8 @@ export const ResumeEditor = () => {
                       <div>
                         <label className="block text-xs text-accent-hover hover:underline">Degree</label>
                         <input
-                          {...register(`educations[${idx}].degree`)}
                           value={values.educations[idx].degree}
+                          onChange={(e) => { const v = e.target.value; setValues(prev => ({ ...prev, educations: prev.educations.map((item, i) => i === idx ? { ...item, degree: v } : item) })); }}
                           className="w-full rounded-lg border border-border px-2 py-1 text-sm focus:ring-2 focus:ring-accent focus:border-accent"
                           placeholder="e.g., BS in Computer Science"
                         />
@@ -658,8 +644,8 @@ export const ResumeEditor = () => {
                       <div>
                         <label className="block text-xs text-accent-hover hover:underline">Field of Study</label>
                         <input
-                          {...register(`educations[${idx}].field_of_study`)}
                           value={values.educations[idx].field_of_study}
+                          onChange={(e) => { const v = e.target.value; setValues(prev => ({ ...prev, educations: prev.educations.map((item, i) => i === idx ? { ...item, field_of_study: v } : item) })); }}
                           className="w-full rounded-lg border border-border px-2 py-1 text-sm focus:ring-2 focus:ring-accent focus:border-accent"
                           placeholder="Major or specialization"
                         />
@@ -667,15 +653,15 @@ export const ResumeEditor = () => {
                       <div>
                         <label className="block text-xs text-accent-hover hover:underline">Dates</label>
                         <input
-                          {...register(`educations[${idx}].start_date`)}
                           type="date"
                           value={values.educations[idx].start_date}
+                          onChange={(e) => { const v = e.target.value; setValues(prev => ({ ...prev, educations: prev.educations.map((item, i) => i === idx ? { ...item, start_date: v } : item) })); }}
                           className="w-full rounded-lg border border-border px-2 py-1 text-sm focus:ring-2 focus:ring-accent focus:border-accent"
                         />
                         <input
-                          {...register(`educations[${idx}].end_date`)}
                           type="date"
-                          value={values.educations[idx].end_date}
+                          value={values.educations[idx].end_date ?? ''}
+                          onChange={(e) => { const v = e.target.value; setValues(prev => ({ ...prev, educations: prev.educations.map((item, i) => i === idx ? { ...item, end_date: v } : item) })); }}
                           className="w-full rounded-lg border border-border px-2 py-1 text-sm focus:ring-2 focus:ring-accent focus:border-accent"
                         />
                       </div>
@@ -683,9 +669,9 @@ export const ResumeEditor = () => {
                     <div>
                       <label className="block text-xs text-accent-hover hover:underline">Description</label>
                       <textarea
-                        {...register(`educations[${idx}].description`)}
                         rows={2}
                         value={values.educations[idx].description}
+                        onChange={(e) => { const v = e.target.value; setValues(prev => ({ ...prev, educations: prev.educations.map((item, i) => i === idx ? { ...item, description: v } : item) })); }}
                         className="w-full rounded-lg border border-border px-2 py-1 text-sm resize-none focus:ring-2 focus:ring-accent focus:border-accent"
                         placeholder="Honors, awards, or relevant coursework..."
                       ></textarea>
@@ -701,7 +687,6 @@ export const ResumeEditor = () => {
                       className="mt-2 text-xs text-error hover:underline">
                         Remove
                       </button>
-                    </div>
                   </div>
                 ))}
 
@@ -736,14 +721,14 @@ export const ResumeEditor = () => {
                   </button>
                 </div>
 
-                {values.projects.map((proj, idx) => (
+                {values.projects.map((_proj, idx) => (
                   <div key={idx} className="pt-4 border-t border-border/50">
                     <div className="grid grid-cols-2 gap-4 mb-3">
                       <div>
                         <label className="block text-xs text-accent-hover hover:underline">Project Name</label>
                         <input
-                          {...register(`projects[${idx}].name`)}
                           value={values.projects[idx].name}
+                          onChange={(e) => { const v = e.target.value; setValues(prev => ({ ...prev, projects: prev.projects.map((item, i) => i === idx ? { ...item, name: v } : item) })); }}
                           className="w-full rounded-lg border border-border px-2 py-1 text-sm focus:ring-2 focus:ring-accent focus:border-accent"
                           placeholder="Project name"
                         />
@@ -751,8 +736,8 @@ export const ResumeEditor = () => {
                       <div>
                         <label className="block text-xs text-accent-hover hover:underline">Technologies</label>
                         <input
-                          {...register(`projects[${idx}].technologies`)}
                           value={values.projects[idx].technologies}
+                          onChange={(e) => { const v = e.target.value; setValues(prev => ({ ...prev, projects: prev.projects.map((item, i) => i === idx ? { ...item, technologies: v } : item) })); }}
                           className="w-full rounded-lg border border-border px-2 py-1 text-sm focus:ring-2 focus:ring-accent focus:border-accent"
                           placeholder="e.g., React, Node.js, PostgreSQL"
                         />
@@ -762,9 +747,9 @@ export const ResumeEditor = () => {
                       <div>
                         <label className="block text-xs text-accent-hover hover:underline">Project URL</label>
                         <input
-                          {...register(`projects[${idx}].project_url`)}
                           type="url"
                           value={values.projects[idx].project_url}
+                          onChange={(e) => { const v = e.target.value; setValues(prev => ({ ...prev, projects: prev.projects.map((item, i) => i === idx ? { ...item, project_url: v } : item) })); }}
                           className="w-full rounded-lg border border-border px-2 py-1 text-sm focus:ring-2 focus:ring-accent focus:border-accent"
                           placeholder="https://yourproject.com"
                         />
@@ -772,9 +757,9 @@ export const ResumeEditor = () => {
                       <div>
                         <label className="block text-xs text-accent-hover hover:underline">GitHub URL</label>
                         <input
-                          {...register(`projects[${idx}].github_url`)}
                           type="url"
                           value={values.projects[idx].github_url}
+                          onChange={(e) => { const v = e.target.value; setValues(prev => ({ ...prev, projects: prev.projects.map((item, i) => i === idx ? { ...item, github_url: v } : item) })); }}
                           className="w-full rounded-lg border border-border px-2 py-1 text-sm focus:ring-2 focus:ring-accent focus:border-accent"
                           placeholder="https://github.com/yourname/project"
                         />
@@ -783,9 +768,9 @@ export const ResumeEditor = () => {
                     <div>
                       <label className="block text-xs text-accent-hover hover:underline">Description</label>
                       <textarea
-                        {...register(`projects[${idx}].description`)}
                         rows={2}
                         value={values.projects[idx].description}
+                        onChange={(e) => { const v = e.target.value; setValues(prev => ({ ...prev, projects: prev.projects.map((item, i) => i === idx ? { ...item, description: v } : item) })); }}
                         className="w-full rounded-lg border border-border px-2 py-1 text-sm resize-none focus:ring-2 focus:ring-accent focus:border-accent"
                         placeholder="Describe the project and your role..."
                       ></textarea>
@@ -801,7 +786,6 @@ export const ResumeEditor = () => {
                       className="mt-2 text-xs text-error hover:underline">
                         Remove
                       </button>
-                    </div>
                   </div>
                 ))}
 
@@ -833,21 +817,22 @@ export const ResumeEditor = () => {
                   </button>
                 </div>
 
-                {values.skills.map((skill, idx) => (
+                {values.skills.map((_skill, idx) => (
                   <div key={idx} className="pt-3 border-b border-border/50">
                     <div className="grid grid-cols-3 gap-2 mb-2">
                       <div>
                         <label className="block text-xs text-accent-hover hover:underline">Skill Name</label>
                         <input
-                          {...register(`skills[${idx}].name`)}
                           value={values.skills[idx].name}
+                          onChange={(e) => { const v = e.target.value; setValues(prev => ({ ...prev, skills: prev.skills.map((item, i) => i === idx ? { ...item, name: v } : item) })); }}
                           className="w-full rounded-border px-2 py-1 text-sm focus:ring-2 focus:ring-accent focus:border-accent"
                           placeholder="e.g., JavaScript"
                         />
                       </div>
                       <div>
                         <select
-                          {...register(`skills[${idx}].category`)}
+                          value={values.skills[idx].category}
+                          onChange={(e) => { const v = e.target.value as 'technical' | 'other'; setValues(prev => ({ ...prev, skills: prev.skills.map((item, i) => i === idx ? { ...item, category: v } : item) })); }}
                           className="w-full rounded-border px-2 py-1 text-sm focus:ring-2 focus:ring-accent focus:border-accent"
                         >
                           <option value="technical">Technical</option>
@@ -865,7 +850,6 @@ export const ResumeEditor = () => {
                         className="self-center text-xs text-error">
                           Remove
                         </button>
-                      </div>
                     </div>
                   </div>
                 ))}
@@ -887,7 +871,7 @@ export const ResumeEditor = () => {
                   {isSubmitting ? 'Saving…' : 'Save Resume Version'}
                 </Button>
                 <Button
-                  variant="outline"
+                  variant="secondary"
                   size="lg"
                   onClick={() => setShowEditor(false)}
                 >
@@ -944,7 +928,7 @@ export const ResumeEditor = () => {
               <div>
                 <h3 className="text-sm font-medium text-ink mb-3">Preview</h3>
                 <div
-                  className="border rounded-lg border-border/50 overflow-hidden {isMobile ? 'h-[400px]' : 'h-[600px]'}"
+                  className="border rounded-lg border-border/50 overflow-hidden h-[400px] md:h-[600px]"
                   dangerouslySetInnerHTML={{ __html: previewHtml }}
                 />
                 <div className="mt-4 text-xs text-muted">
@@ -955,7 +939,7 @@ export const ResumeEditor = () => {
 
             <div className="mt-6 flex justify-end">
               <Button
-                variant="outline"
+                variant="secondary"
                 onClick={() => setShowPreview(false)}
               >
                 Back to Editor
@@ -990,16 +974,16 @@ export const ResumeEditor = () => {
                     onClick={() => {
                       // Load version content and switch to editor
                       try {
-                        const versionData = JSON.parse(version.content as string);
+                        JSON.parse(String(version.content ?? '{}'));
                         // In a full implementation, we'd populate the editor form
-                        useToast({
+                        toast({
                           title: 'Version loaded',
                           description: `Loaded version "${version.name}"`,
                           status: 'info',
                           duration: 3000,
                         });
-                      } catch (e) {
-                        useToast({
+                      } catch {
+                        toast({
                           title: 'Error',
                           description: 'Could not load version content.',
                           status: 'error',
@@ -1010,13 +994,12 @@ export const ResumeEditor = () => {
                   >
                     <div className="flex items-center gap-3">
                       <div className="w-8 h-8 rounded-lg border-border flex items-center justify-center">
-                        <strong>{version.version_number}</strong>
+                        <strong>{version.version_number ?? version.version}</strong>
                       </div>
                       <div className="flex-1 min-w-0">
                         <p className="font-medium text-ink truncate line-clamp-1">{version.name}</p>
                         <p className="text-xs text-muted line-clamp-1">
-                          {version.template || 'professional'} template ·
-                          {new Date(version.created_at).toLocaleDateString()}
+                          {version.template || 'professional'} template · {new Date(version.created_at).toLocaleDateString()}
                         </p>
                       </div>
                     </div>
@@ -1030,11 +1013,11 @@ export const ResumeEditor = () => {
                 Close
               </Button>
               {editingVersion ? (
-                <Button variant="outline" onClick={() => setEditingVersion(null)}>
+                <Button variant="secondary" onClick={() => setEditingVersion(null)}>
                   Cancel
                 </Button>
               ) : (
-                <Button variant="primary" onClick={() => setEditingVersion(editingVersion)}>
+                <Button variant="primary" onClick={() => setEditingVersion({ id: null, version: versions.length + 1 })}>
                   Create New Version
                 </Button>
               )}
