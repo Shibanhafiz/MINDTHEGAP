@@ -33,7 +33,6 @@ const iconMap: Record<string, React.ComponentType<IconProps>> = {
   '/github': IconGitHub,
   '/roadmap': IconRoadmap,
   '/resume': IconResume,
-  '/resume-analyses': IconResume,
   '/admin': IconShield,
 };
 

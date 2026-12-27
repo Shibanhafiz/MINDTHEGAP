@@ -143,20 +143,23 @@ export const IconChevronDown = (props: IconProps) => (
   </Icon>
 );
 
-/** Resume upload. */
+/** Resume / document. */
 export const IconResume = (props: IconProps) => (
   <Icon {...props}>
     <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-    <path d="M3 3v6h6L3 3z" />
-    <path d="M15 9h6m-6 4h6m3-3V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v6" />
+    <path d="M14 2v6h6" />
+    <path d="M16 13H8" />
+    <path d="M16 17H8" />
+    <path d="M10 9H8" />
   </Icon>
 );
 
 /** Admin: question bank. */
 export const IconQuestions = (props: IconProps) => (
   <Icon {...props}>
-    <rect width="18" height="18" x="3" y="3" rx="2" ry="2" />
-    <path d="m9 12 2 2 4-4" />
+    <circle cx="12" cy="12" r="10" />
+    <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
+    <path d="M12 17h.01" />
   </Icon>
 );
 
