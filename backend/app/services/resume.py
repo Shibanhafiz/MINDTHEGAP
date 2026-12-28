@@ -9,11 +9,9 @@ Responsibilities:
 
 from __future__ import annotations
 
-import asyncio
 import json
-import os
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime
 from io import BytesIO
 
 from docx import Document as DocxDocument
@@ -93,7 +91,7 @@ def _validate_file_signature(file_bytes: bytes) -> str | None:
     return None
 
 
-async def _extract_pdf_text(file_bytes: bytes) -> str:
+def _extract_pdf_text(file_bytes: bytes) -> str:
     """Extract text from a PDF using pdfminer.
 
     Raises ValueError if the PDF has no extractable text or is encrypted.
@@ -109,7 +107,7 @@ async def _extract_pdf_text(file_bytes: bytes) -> str:
     return text.strip()
 
 
-async def _extract_docx_text(file_bytes: bytes) -> str:
+def _extract_docx_text(file_bytes: bytes) -> str:
     """Extract text and table content from a DOCX using python-docx.
 
     Returns combined text from paragraphs and tables.
@@ -144,11 +142,10 @@ async def _extract_docx_text(file_bytes: bytes) -> str:
 def _extract_text(file_bytes: bytes, file_type: str) -> str:
     """Dispatch to the appropriate extraction function based on file type."""
     if file_type == "pdf":
-        return asyncio.run(_extract_pdf_text(file_bytes))
-    elif file_type == "docx":
-        return asyncio.run(_extract_docx_text(file_bytes))
-    else:
-        raise ValueError(f"Unsupported file type: {file_type}")
+        return _extract_pdf_text(file_bytes)
+    if file_type == "docx":
+        return _extract_docx_text(file_bytes)
+    raise ValueError(f"Unsupported file type: {file_type}")
 
 
 class ResumeValidationError(AppError):

@@ -157,3 +157,26 @@ def test_resume_analysis_requires_owned_resume_and_csrf(client, db):
     listed = owner.get("/api/v1/resume-analyses/")
     assert listed.status_code == 200
     assert isinstance(listed.json(), list)
+
+
+import asyncio
+
+
+def test_resume_extraction_works_inside_running_event_loop():
+    """Regression: extraction must not use asyncio.run().
+
+    The upload service is async (FastAPI event loop). Calling asyncio.run()
+    from code executed in that context raises:
+    RuntimeError: asyncio.run() cannot be called from a running event loop.
+    """
+    from app.services.resume import _extract_text
+
+    data = _make_docx_bytes("Jane Doe\nPython developer\nSkills: Python SQL")
+
+    async def _run():
+        # Direct call simulates extraction invoked from an async context.
+        return _extract_text(data, "docx")
+
+    text = asyncio.run(_run())
+    assert "Jane Doe" in text
+    assert "Python" in text
