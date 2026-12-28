@@ -159,6 +159,50 @@ def test_resume_analysis_requires_owned_resume_and_csrf(client, db):
     assert isinstance(listed.json(), list)
 
 
+def test_resume_second_upload_replaces_existing_and_updates_content(client, db):
+    owner = _signup_and_login("replace-resume@example.com")
+
+    first = _upload_resume(owner, filename="first.docx", data=_make_docx_bytes("Jane Doe\nPython developer\nSkills: Python SQL"))
+    assert first.status_code == 201
+    first_body = first.json()
+    first_id = first_body["id"]
+    assert first_body["original_filename"] == "first.docx"
+    assert "Python" in (first_body.get("extracted_text") or "")
+
+    second = _upload_resume(owner, filename="second.docx", data=_make_docx_bytes("Jane Doe\nGo developer\nSkills: Go Docker"))
+    assert second.status_code == 201
+    second_body = second.json()
+
+    # Same resume record is updated/replaced, not duplicated.
+    assert second_body["id"] == first_id
+    assert second_body["original_filename"] == "second.docx"
+    assert "Go" in (second_body.get("extracted_text") or "")
+    assert "Python" not in (second_body.get("extracted_text") or "")
+
+    listed = owner.get("/api/v1/resumes/")
+    assert listed.status_code == 200
+    items = listed.json()
+    assert len(items) == 1
+    assert items[0]["id"] == first_id
+    assert items[0]["original_filename"] == "second.docx"
+
+
+def test_resume_upload_integrity_error_returns_409_not_nameerror(client, db, monkeypatch):
+    owner = _signup_and_login("integrity-resume@example.com")
+
+    from sqlalchemy.exc import IntegrityError
+    import app.services.resume as resume_service
+
+    def _boom(_text: str):
+        raise IntegrityError("INSERT INTO resumes ...", {}, Exception("duplicate key"))
+
+    monkeypatch.setattr(resume_service, "_extract_structured_data", _boom)
+
+    resp = _upload_resume(owner, filename="dup.docx", data=_make_docx_bytes("Jane Doe\nPython SQL"))
+    assert resp.status_code == 409
+    assert resp.json()["detail"] == "A resume with this name already exists for your account."
+
+
 import asyncio
 
 

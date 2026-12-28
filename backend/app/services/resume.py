@@ -19,6 +19,7 @@ from fastapi import HTTPException, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from pdfminer.high_level import extract_text as pdf_extract_text
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 from app.core.errors import AppError
 from app.models import Resume, User
@@ -241,19 +242,19 @@ async def process_resume_upload(
 
         if existing is not None:
             # Update existing resume
-            existing.original_filename = file.filename or existing.original_filename
-            existing.display_name = file.filename or existing.display_name
-            existing.file_type = file_type
-            existing.file_size = len(file_bytes)
-            existing.file_data = file_bytes
-            existing.extracted_text = extracted_text
-            existing.structured_data = json.dumps(
+            resume = existing
+            resume.original_filename = file.filename or resume.original_filename
+            resume.display_name = file.filename or resume.display_name
+            resume.file_type = file_type
+            resume.file_size = len(file_bytes)
+            resume.file_data = file_bytes
+            resume.extracted_text = extracted_text
+            resume.structured_data = json.dumps(
                 _extract_structured_data(extracted_text)
             )
-            existing.processing_status = "completed"
-            existing.processing_error = None
-            existing.updated_at = datetime.now()
-            factory.add(existing)
+            resume.processing_status = "completed"
+            resume.processing_error = None
+            resume.updated_at = datetime.now()
         else:
             # Create new resume
             resume = Resume(
@@ -267,11 +268,11 @@ async def process_resume_upload(
                 structured_data=json.dumps(_extract_structured_data(extracted_text)),
                 processing_status="completed",
             )
-            factory.add(resume)
+        factory.add(resume)
 
         factory.commit()
-        factory.refresh(resume if existing is not None else existing or resume)
-        return resume if existing is not None else resume
+        factory.refresh(resume)
+        return resume
     except IntegrityError:
         factory.rollback()
         raise HTTPException(
