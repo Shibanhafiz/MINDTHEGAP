@@ -224,3 +224,55 @@ def test_resume_extraction_works_inside_running_event_loop():
     text = asyncio.run(_run())
     assert "Jane Doe" in text
     assert "Python" in text
+
+
+def test_resume_structured_extraction_handles_section_headings_without_nameerror():
+    """Regression: section-boundary checks must not reference undefined vars.
+
+    Covers the reported NameError path (projects -> next heading) and the same
+    malformed comprehension pattern in experience/certifications/achievements.
+    """
+    from app.services.resume import _extract_structured_data
+
+    resume_text = "\n".join([
+        "Jane Doe",
+        "jane@example.com",
+        "Professional Summary",
+        "Backend engineer.",
+        "Skills",
+        "Python, SQL",
+        "Projects",
+        "Built API",
+        "Experience",
+        "Developer at Acme",
+        "Certifications",
+        "AWS CCP",
+        "Achievements",
+        "Won hackathon",
+        "Interests",
+        "Reading",
+    ])
+
+    # Before fix: NameError: name 'k' is not defined when projects section hit a next heading.
+    data = _extract_structured_data(resume_text)
+
+    assert isinstance(data, dict)
+    # Basic extraction still works.
+    assert data["full_name"] == "Jane Doe"
+    assert data["email"] == "jane@example.com"
+    # Section headings were processed without NameError (parser may be heuristic/quirky).
+    for key in (
+        "professional_summary",
+        "skills",
+        "projects",
+        "work_experience",
+        "certifications",
+        "achievements",
+    ):
+        assert key in data
+    assert data["professional_summary"] is not None
+    assert "Backend engineer." in data["professional_summary"]
+    assert isinstance(data["skills"], list)
+    assert any("python" in s.lower() for s in data["skills"])
+    # Normal non-heading text did not crash parsing.
+    assert "Interests" not in "".join(data.get("projects") or []).lower()

@@ -426,7 +426,7 @@ def _extract_structured_data(extracted_text: str) -> dict:
                 continue
             projects.append(sl)
             # Stop at next major section
-            if any(s.startswith(k) for s in ["professional", "education", "skills", "experience", "certifications", "achievements"] for s in [sl.lower()]):
+            if any(sl.startswith(k) for k in ["professional", "education", "skills", "experience", "certifications", "achievements"]):
                 if sl and sl[0].istitle() and len(sl.split()) > 1:
                     break
 
@@ -443,7 +443,7 @@ def _extract_structured_data(extracted_text: str) -> dict:
                 continue
             work_experience.append(sl)
             # Stop at next major section
-            if any(s.startswith(k) for k in ["education", "skills", "projects", "certifications", "achievements"] for s in [sl.lower()]):
+            if any(sl.startswith(k) for k in ["education", "skills", "projects", "certifications", "achievements"]):
                 break
 
     # --- Certifications ---
@@ -459,7 +459,7 @@ def _extract_structured_data(extracted_text: str) -> dict:
                 continue
             certifications.append(sl)
             # Stop at next major section
-            if any(s.startswith(k) for k in ["education", "skills", "projects", "experience", "achievements"] for s in [sl.lower()]):
+            if any(sl.startswith(k) for k in ["education", "skills", "projects", "experience", "achievements"]):
                 break
 
     # --- Achievements ---
@@ -476,7 +476,7 @@ def _extract_structured_data(extracted_text: str) -> dict:
                 continue
             achievements.append(sl)
             # Stop at next major section
-            if any(s.startswith(k) for k in ["education", "skills", "projects", "experience", "certifications"] for s in [sl.lower()]):
+            if any(sl.startswith(k) for k in ["education", "skills", "projects", "experience", "certifications"]):
                 break
 
     return {
