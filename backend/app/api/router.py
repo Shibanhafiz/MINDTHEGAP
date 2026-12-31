@@ -30,9 +30,15 @@ api_router.include_router(resumes_router, prefix="/resumes")
 from app.api.routes.resume_analyses import router as resume_analyses_router
 from app.api.routes.resume_rewrites import router as resume_rewrites_router
 from app.api.routes.resume_versions import router as resume_versions_router
-from app.api.routes.resume_export import router as resume_export_router
+from app.api.routes.resume_export import (
+    export_alias_router as resume_export_alias_router,
+    preview_router as resume_preview_router,
+    router as resume_export_router,
+)
 
 api_router.include_router(resume_analyses_router, prefix="/resume-analyses")
 api_router.include_router(resume_rewrites_router, prefix="/resume-rewrites")
 api_router.include_router(resume_versions_router, prefix="/resume-versions")
 api_router.include_router(resume_export_router, prefix="/resume-export")
+api_router.include_router(resume_preview_router, prefix="/resume-preview")
+api_router.include_router(resume_export_alias_router)

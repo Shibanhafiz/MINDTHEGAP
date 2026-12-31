@@ -7,7 +7,6 @@ Create Date: 2026-12-19
 
 from alembic import op
 import sqlalchemy as sa
-from sqlalchemy import Uuid, Text
 
 
 revision = "0013_resume_version"
@@ -27,10 +26,35 @@ def upgrade() -> None:
         sa.Column("content", sa.Text(), nullable=False),
         sa.Column("template", sa.Text(), nullable=True),
         sa.Column("version_number", sa.Integer(), nullable=False),
-        sa.Column("is_default", sa.Integer(), nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
-        sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column(
+            "is_default",
+            sa.Integer(),
+            nullable=False,
+            server_default=sa.text("0"),
+        ),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            nullable=False,
+            server_default=sa.text("now()"),
+        ),
+        sa.Column(
+            "updated_at",
+            sa.DateTime(timezone=True),
+            nullable=False,
+            server_default=sa.text("now()"),
+        ),
         sa.PrimaryKeyConstraint("id"),
+        sa.ForeignKeyConstraint(["user_id"], ["users.id"]),
+        sa.ForeignKeyConstraint(["resume_id"], ["resumes.id"]),
+        sa.CheckConstraint(
+            "version_number > 0",
+            name="resume_versions_version_check",
+        ),
+        sa.CheckConstraint(
+            "is_default IN (0, 1)",
+            name="resume_versions_is_default_check",
+        ),
     )
     op.create_index(
         "resume_versions_user_id_idx", "resume_versions", ["user_id"], unique=False

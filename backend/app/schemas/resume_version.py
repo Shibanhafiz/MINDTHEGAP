@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field, field_validator
 class ResumeVersionCreate(BaseModel):
     """Input for creating a new resume version."""
 
+    resume_id: str = Field(..., description="Resume ID this version belongs to")
     name: str = Field(..., description="User-friendly version name")
     description: Optional[str] = Field(
         default=None, description="Optional version description"
@@ -17,11 +18,18 @@ class ResumeVersionCreate(BaseModel):
         default=None, description="Template used (professional, modern, minimal)"
     )
     version_number: int = Field(
-        ..., description="Version number for ordering"
+        default=1, ge=1, description="Version number for ordering"
     )
     is_default: bool = Field(
         default=False, description="Whether this is the default version"
     )
+
+    @field_validator("resume_id", mode="before")
+    @classmethod
+    def _coerce_resume_id(cls, value: Any) -> Any:
+        if value is None:
+            return value
+        return str(value)
 
 
 class ResumeVersionResponse(BaseModel):

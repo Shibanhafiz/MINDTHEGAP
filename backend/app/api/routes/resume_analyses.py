@@ -43,6 +43,7 @@ async def create_resume_analysis(
         job_description_id=payload.job_description_id,
         user=current_user,
         db_session_factory=session,
+        title=payload.title,
     )
     return ResumeAnalysisResponse.from_orm(analysis)
 

@@ -1,3 +1,4 @@
+import html
 import json
 import logging
 import base64
@@ -32,6 +33,37 @@ def _parse_resume_content(content: str) -> dict:
         return json.loads(content)
     except (json.JSONDecodeError, TypeError):
         return {}
+
+
+def _accepted_rewrite_notes(resume_data: dict) -> list[tuple[str, str]]:
+    """Return accepted rewrites that are not safely auto-mapped to structured fields.
+
+    professional_summary is mapped to `summary`; other sections are preserved as explicit notes.
+    """
+    raw = resume_data.get("accepted_rewrites")
+    if not isinstance(raw, dict):
+        return []
+    labels = {
+        "professional_summary": "Professional summary",
+        "work_experience": "Work experience",
+        "project_descriptions": "Project descriptions",
+        "skills": "Skills",
+        "achievements": "Achievements",
+        "certifications_education": "Certifications / education",
+    }
+    notes: list[tuple[str, str]] = []
+    for key in ["work_experience", "project_descriptions", "skills", "achievements", "certifications_education", "professional_summary"]:
+        val = raw.get(key)
+        if not isinstance(val, dict):
+            continue
+        text = val.get("rewritten_content")
+        if not isinstance(text, str) or not text.strip():
+            continue
+        # professional_summary is already mapped to summary; include note only if summary differs/missing would be confusing? keep as traceable note only for unmapped sections.
+        if key == "professional_summary":
+            continue
+        notes.append((labels.get(key, key), text.strip()))
+    return notes
 
 
 def generate_docx(resume_data: dict, template: str = "professional") -> BytesIO:
@@ -256,6 +288,24 @@ def generate_docx(resume_data: dict, template: str = "professional") -> BytesIO:
             run3.font.size = Pt(10 if template != "minimal" else 9)
             run3.font.name = 'Calibri'
 
+    accepted_notes = _accepted_rewrite_notes(resume_data)
+    if accepted_notes:
+        p = doc.add_paragraph()
+        run = p.add_run('Accepted Rewrite Suggestions (review/applied manually)')
+        run.bold = True
+        run.font.size = Pt(12 if template != "minimal" else 11)
+        run.font.name = 'Calibri'
+        for label, text in accepted_notes:
+            p_label = doc.add_paragraph()
+            run_label = p_label.add_run(label)
+            run_label.bold = True
+            run_label.font.size = Pt(10 if template != "minimal" else 9)
+            run_label.font.name = 'Calibri'
+            p_text = doc.add_paragraph()
+            run_text = p_text.add_run(text)
+            run_text.font.size = Pt(10 if template != "minimal" else 9)
+            run_text.font.name = 'Calibri'
+
     # Save to buffer
     buf = BytesIO()
     doc.save(buf)
@@ -468,6 +518,13 @@ def generate_pdf(resume_data: dict, template: str = "professional") -> BytesIO:
         if other_skills:
             story.append(Paragraph(', '.join(other_skills[:10]), body_style))
 
+    accepted_notes = _accepted_rewrite_notes(resume_data)
+    if accepted_notes:
+        story.append(Paragraph('Accepted Rewrite Suggestions (review/applied manually)', heading2_style))
+        for label, text in accepted_notes:
+            story.append(Paragraph(f'<b>{label}</b>', ParagraphStyle('RewriteNoteLabel', parent=body_style, fontSize=10, leading=13)))
+            story.append(Paragraph(text, body_style))
+
     # Build PDF
     doc.build(story)
     buf.seek(0)
@@ -579,28 +636,35 @@ def generate_pdf_html(resume_data: dict, template: str = "professional") -> dict
         if other_skills:
             html_parts.append(f'<p style="margin: 5px 0;">{", ".join(other_skills[:10])}</p>')
 
-    html = '<html><head><meta charset="UTF-8"><style>'
+    accepted_notes = _accepted_rewrite_notes(resume_data)
+    if accepted_notes:
+        html_parts.append('<h2 style="border-bottom: 1px solid #ddd; padding-bottom: 10px; margin-top: 20px;">Accepted Rewrite Suggestions (review/applied manually)</h2>')
+        for label, text in accepted_notes:
+            html_parts.append(f'<p><strong>{html.escape(label)}</strong></p>')
+            html_parts.append(f'<p style="margin: 5px 0; line-height: 1.6; font-size: 0.9em;">{html.escape(text)}</p>')
+
     css = f'''
-    @page {
+    @page {{
         size: A4;
         margin: {1.0 if template == "professional" else 0.75 if template == "modern" else 0.5}in 1.0in 1.0in 1.0in;
         font-family: Calibri, sans-serif;
-    }
-    body {
+    }}
+    body {{
         margin: 0;
         padding: 0 1in;
         font-family: Calibri, sans-serif;
         line-height: 1.6;
         color: #333;
-    }
-    h1 { font-size: 16pt; text-align: center; margin-bottom: 8px; }
-    h2 { font-size: 13pt; border-bottom: 1px solid #ddd; padding-bottom: 8px; margin-top: 20px; }
-    h3 { font-size: 11pt; margin-top: 15px; }
-    p { margin: 5px 0; }
-    ul { margin: 5px 0; padding-left: 20px; }
+    }}
+    h1 {{ font-size: 16pt; text-align: center; margin-bottom: 8px; }}
+    h2 {{ font-size: 13pt; border-bottom: 1px solid #ddd; padding-bottom: 8px; margin-top: 20px; }}
+    h3 {{ font-size: 11pt; margin-top: 15px; }}
+    p {{ margin: 5px 0; }}
+    ul {{ margin: 5px 0; padding-left: 20px; }}
     '''
-    html_parts.append('</style></head><body>')
-    html_parts.append(''.join(html_parts))
-    html_parts.append('</body></html>')
-
-    return {'html': ''.join(html_parts), 'css': css}
+    body_html = ''.join(html_parts)
+    html_doc = (
+        '<html><head><meta charset="UTF-8">'
+        f'<style>{css}</style></head><body>{body_html}</body></html>'
+    )
+    return {'html': html_doc, 'css': css}

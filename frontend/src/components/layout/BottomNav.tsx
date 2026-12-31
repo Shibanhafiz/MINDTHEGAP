@@ -88,7 +88,6 @@ export const BottomNav = () => {
     { to: '/profile', label: 'Profile' },
     { to: '/roadmap', label: 'Roadmap' },
     { to: '/resume', label: 'Resume' },
-    { to: '/resume-analyses', label: 'Resume Analysis' },
     { to: '/github', label: 'GitHub' },
     ...(isAdmin ? [{ to: '/admin', label: 'Admin' }] : []),
   ];

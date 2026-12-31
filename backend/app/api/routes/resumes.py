@@ -1,5 +1,7 @@
 import os
 import uuid
+from urllib.parse import quote
+
 from fastapi import APIRouter, UploadFile, Depends, Path, HTTPException, status
 from sqlalchemy.orm import Session
 
@@ -124,7 +126,15 @@ async def download_resume(
     original = resume.original_filename or "resume"
     # Strip path components and dangerous characters
     safe_name = os.path.basename(original)
-    safe_name = "".join(c for c in safe_name if c.isalnum() or c in " ._-") or "resume"
+    safe_name = "".join(c for c in safe_name if c.isalnum() or c in " ._-").strip() or "resume"
+    safe_name = safe_name.replace('"', "").replace("\\", "")
+
+    ext = resume.file_type if resume.file_type in {"pdf", "docx"} else "bin"
+    # Preserve existing behavior of appending extension; avoid double extension when already present.
+    download_name = safe_name if safe_name.lower().endswith(f".{ext}") else f"{safe_name}.{ext}"
+    # ASCII fallback for quoted filename plus RFC 5987 filename* for standards compliance.
+    ascii_fallback = "".join(c for c in download_name if 32 <= ord(c) < 127 and c not in {'"', "\\", ";"}).strip() or f"resume.{ext}"
+    content_disposition = f"attachment; filename=\"{ascii_fallback}\"; filename*=UTF-8''{quote(download_name)}"
 
     # Determine content type based on file_type field
     if resume.file_type == "pdf":
@@ -140,11 +150,7 @@ async def download_resume(
 
     # Return the original file bytes stored in the resume record
     return StreamingResponse(
-        iter([resume.file_data])
-        if resume.file_data
-        else iter[b""],
+        iter([resume.file_data]) if resume.file_data else iter([b""]),
         media_type=media_type,
-        headers={
-            "Content-Disposition": f'attachment; filename="*{safe_name}.{resume.file_type}"',
-        },
+        headers={"Content-Disposition": content_disposition},
     )

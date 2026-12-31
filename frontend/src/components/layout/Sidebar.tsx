@@ -31,7 +31,6 @@ const workItems = [
   { to: '/career', label: 'Career', icon: IconTarget },
   { to: '/opportunities', label: 'Opportunities', icon: IconBriefcase },
   { to: '/roadmap', label: 'Roadmap', icon: IconRoadmap },
-  { to: '/resume-analyses', label: 'Resume Analysis', icon: IconResume },
   { to: '/resume', label: 'Resume', icon: IconResume },
 ];
 

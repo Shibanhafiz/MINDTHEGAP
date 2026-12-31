@@ -1,6 +1,6 @@
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user, get_db_session, require_csrf
@@ -24,6 +24,13 @@ from app.services.resume import get_resume
 router = APIRouter(tags=["resume-versions"])
 
 
+def _parse_uuid(value: str, label: str) -> uuid.UUID:
+    try:
+        return uuid.UUID(str(value))
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail=f"Invalid {label}.")
+
+
 @router.post(
     "/", response_model=ResumeVersionResponse, status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_csrf)]
 )
@@ -38,15 +45,16 @@ async def create_resume_version_endpoint(
     - Saves the edited version.
     - Returns the full version record.
     """
-    # Verify ownership
-    resume = await get_resume(uuid.UUID(str(input.resume_id)), current_user, session)
+    resume_id = _parse_uuid(input.resume_id, "resume_id")
+    user_id = uuid.UUID(str(current_user.id))
+    resume = await get_resume(resume_id, current_user, session)
     if resume is None:
         raise HTTPException(status_code=404, detail="Resume not found.")
 
     version = create_resume_version(
         db=session,
-        user_id=uuid.UUID(str(current_user.id)),
-        resume_id=input.resume_id,
+        user_id=user_id,
+        resume_id=resume_id,
         name=input.name,
         description=input.description,
         content=input.content,
@@ -59,11 +67,22 @@ async def create_resume_version_endpoint(
 
 @router.get("/", response_model=list[ResumeVersionResponse])
 async def list_resume_versions(
+    resume_id: str | None = Query(default=None, description="Filter versions by resume"),
     current_user: object = Depends(get_current_user),
     session: Session = Depends(get_db_session),
 ):
-    """List all resume versions for the authenticated user."""
-    versions = list_user_versions(session, uuid.UUID(str(current_user.id)))
+    """List resume versions for the authenticated user.
+
+    When resume_id is provided, returns only versions for that owned resume.
+    """
+    user_id = uuid.UUID(str(current_user.id))
+    resume_uuid: uuid.UUID | None = None
+    if resume_id is not None:
+        resume_uuid = _parse_uuid(resume_id, "resume_id")
+        resume = await get_resume(resume_uuid, current_user, session)
+        if resume is None:
+            raise HTTPException(status_code=404, detail="Resume not found.")
+    versions = list_user_versions(session, user_id, resume_id=resume_uuid)
     return versions
 
 

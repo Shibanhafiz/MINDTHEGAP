@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { api, API_BASE_URL } from '../lib/api';
 import { errorMessage } from '../lib/format';
 import { useForm } from 'react-hook-form';
@@ -37,6 +38,53 @@ interface ResumeItem {
   created_at: string;
   updated_at?: string;
 }
+
+interface ResumeAnalysisResult {
+  id: string;
+  user_id?: string;
+  resume_id: string;
+  job_description_id?: string | null;
+  title?: string | null;
+  compatibility_score?: number | null;
+  score_breakdown?: Record<string, unknown> | null;
+  skill_matches?: { matched?: string[]; partial?: string[]; missing?: string[] } | null;
+  keyword_analysis?: { found?: string[]; missing?: string[]; coverage_percentage?: number } | null;
+  resume_strengths?: string[] | null;
+  improvement_recommendations?: Array<{
+    category?: string;
+    priority?: string;
+    title?: string;
+    description?: string;
+    action?: string;
+  }> | null;
+  analysis_metadata?: Record<string, unknown> | null;
+  created_at: string;
+  updated_at?: string;
+}
+
+interface ResumeRewriteResult {
+  id: string;
+  user_id?: string;
+  resume_id: string;
+  job_description_id?: string | null;
+  section: string;
+  original_content: string;
+  rewritten_content: string;
+  job_title?: string | null;
+  compatibility_score?: number | null;
+  generation_metadata?: Record<string, unknown> | null;
+  created_at: string;
+  updated_at?: string;
+}
+
+const REWRITE_SECTIONS: Array<{ value: string; label: string }> = [
+  { value: 'professional_summary', label: 'Professional summary' },
+  { value: 'work_experience', label: 'Work experience' },
+  { value: 'project_descriptions', label: 'Project descriptions' },
+  { value: 'skills', label: 'Skills' },
+  { value: 'achievements', label: 'Achievements' },
+  { value: 'certifications_education', label: 'Certifications / education' },
+];
 
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 
@@ -120,6 +168,30 @@ export const Resume = () => {
   const [showExtracted, setShowExtracted] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
 
+  // Analysis workspace
+  const [analysisResumeId, setAnalysisResumeId] = useState('');
+  const [analysisTitle, setAnalysisTitle] = useState('');
+  const [analysisLoading, setAnalysisLoading] = useState(false);
+  const [analysisError, setAnalysisError] = useState<string | null>(null);
+  const [analysisResult, setAnalysisResult] = useState<ResumeAnalysisResult | null>(null);
+  const [analysisHistory, setAnalysisHistory] = useState<ResumeAnalysisResult[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState<string | null>(null);
+
+  // Rewrite workspace (existing backend: deterministic rewrite suggestions)
+  const [rewriteResumeId, setRewriteResumeId] = useState('');
+  const [rewriteSection, setRewriteSection] = useState('professional_summary');
+  const [rewriteAnalysisId, setRewriteAnalysisId] = useState('');
+  const [rewriteLoading, setRewriteLoading] = useState(false);
+  const [rewriteError, setRewriteError] = useState<string | null>(null);
+  const [rewriteResult, setRewriteResult] = useState<ResumeRewriteResult | null>(null);
+  const [rewriteDraft, setRewriteDraft] = useState('');
+  const [rewriteAccepted, setRewriteAccepted] = useState(false);
+  const [rewriteHistory, setRewriteHistory] = useState<ResumeRewriteResult[]>([]);
+  const [rewriteHistoryLoading, setRewriteHistoryLoading] = useState(false);
+  const [rewriteHistoryError, setRewriteHistoryError] = useState<string | null>(null);
+  const [rewriteSavingVersion, setRewriteSavingVersion] = useState(false);
+
   const {
     register,
     handleSubmit,
@@ -164,6 +236,26 @@ export const Resume = () => {
     setStructuredData(normalizeStructuredData(selectedResume.structured_data));
     setShowExtracted(true);
   }, [selectedResume]);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    void loadAnalysisHistory();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id]);
+
+  async function loadAnalysisHistory() {
+    try {
+      setHistoryError(null);
+      setHistoryLoading(true);
+      const response = await api.get<ResumeAnalysisResult[]>('/api/v1/resume-analyses/');
+      setAnalysisHistory(Array.isArray(response) ? response : []);
+    } catch (err) {
+      console.error('Failed to load resume analyses:', err);
+      setHistoryError(errorMessage(err, 'Failed to load analysis history.'));
+    } finally {
+      setHistoryLoading(false);
+    }
+  }
 
   const onUploadSubmit = async (data: { resume: FileList | File | null }) => {
     if (!user) return;
@@ -283,6 +375,191 @@ export const Resume = () => {
       setSavingName(false);
     }
   };
+
+  const handleRunAnalysis = async () => {
+    if (!analysisResumeId) {
+      setAnalysisError('Select a resume to analyze.');
+      return;
+    }
+    setAnalysisError(null);
+    setAnalysisLoading(true);
+    try {
+      const payload: { resume_id: string; title?: string } = { resume_id: analysisResumeId };
+      const trimmedTitle = analysisTitle.trim();
+      if (trimmedTitle) payload.title = trimmedTitle;
+      const created = await api.post<ResumeAnalysisResult>('/api/v1/resume-analyses/', payload);
+      setAnalysisResult(created);
+      setAnalysisHistory((prev) => [created, ...prev.filter((a) => a.id !== created.id)]);
+      toast({
+        title: 'Analysis complete',
+        description: 'Your resume analysis is ready.',
+        status: 'success',
+        duration: 3000,
+      });
+    } catch (err) {
+      const message = errorMessage(err, 'Failed to analyze resume.');
+      setAnalysisError(message);
+      toast({
+        title: 'Analysis failed',
+        description: message,
+        status: 'error',
+        duration: 5000,
+      });
+    } finally {
+      setAnalysisLoading(false);
+    }
+  };
+
+  const handleOpenAnalysis = async (analysisId: string) => {
+    setAnalysisError(null);
+    try {
+      const detail = await api.get<ResumeAnalysisResult>(`/api/v1/resume-analyses/${analysisId}`);
+      setAnalysisResult(detail);
+    } catch (err) {
+      const message = errorMessage(err, 'Failed to load analysis.');
+      setAnalysisError(message);
+    }
+  };
+
+  async function loadRewriteHistory() {
+    try {
+      setRewriteHistoryError(null);
+      setRewriteHistoryLoading(true);
+      const response = await api.get<ResumeRewriteResult[]>('/api/v1/resume-rewrites/');
+      setRewriteHistory(Array.isArray(response) ? response : []);
+    } catch (err) {
+      const message = errorMessage(err, 'Failed to load rewrite history.');
+      setRewriteHistoryError(message);
+    } finally {
+      setRewriteHistoryLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!user) return;
+    void loadRewriteHistory();
+  }, [user]);
+
+  useEffect(() => {
+    if (!rewriteResumeId && resumes.length > 0) setRewriteResumeId(resumes[0].id);
+  }, [resumes, rewriteResumeId]);
+
+  const handleGenerateRewrite = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!rewriteResumeId) {
+      setRewriteError('Select a resume to rewrite.');
+      return;
+    }
+    if (!rewriteSection) {
+      setRewriteError('Select a section to rewrite.');
+      return;
+    }
+    const selectedAnalysis = analysisHistory.find((a) => a.id === rewriteAnalysisId) || null;
+    try {
+      setRewriteLoading(true);
+      setRewriteError(null);
+      setRewriteAccepted(false);
+      const payload: Record<string, unknown> = {
+        resume_id: rewriteResumeId,
+        section: rewriteSection,
+      };
+      if (selectedAnalysis?.job_description_id) payload.job_description_id = selectedAnalysis.job_description_id;
+      if (rewriteAnalysisId) payload.analysis_id = rewriteAnalysisId;
+      const created = await api.post<ResumeRewriteResult>('/api/v1/resume-rewrites/', payload);
+      setRewriteResult(created);
+      setRewriteDraft(created.rewritten_content || '');
+      setRewriteHistory((prev) => [created, ...prev.filter((r) => r.id !== created.id)]);
+      toast({ title: 'Rewrite generated', description: 'Review the suggested rewrite before applying it.', status: 'success', duration: 3000 });
+    } catch (err) {
+      const message = errorMessage(err, 'Failed to generate rewrite.');
+      setRewriteError(message);
+      toast({ title: 'Rewrite failed', description: message, status: 'error', duration: 5000 });
+    } finally {
+      setRewriteLoading(false);
+    }
+  };
+
+  const handleAcceptRewrite = () => {
+    if (!rewriteResult) return;
+    setRewriteAccepted(true);
+    toast({ title: 'Rewrite accepted', description: 'You can edit the accepted text and save it as a new resume version.', status: 'success', duration: 3000 });
+  };
+
+  const handleRejectRewrite = () => {
+    setRewriteAccepted(false);
+    setRewriteDraft(rewriteResult?.rewritten_content || '');
+    toast({ title: 'Rewrite rejected', description: 'Original content was kept. The suggestion was not applied.', status: 'info', duration: 2500 });
+  };
+
+  const handleSaveAcceptedRewriteAsVersion = async () => {
+    if (!rewriteResult) return;
+    if (!rewriteAccepted) {
+      setRewriteError('Accept the rewrite before saving it as a new version.');
+      return;
+    }
+    try {
+      setRewriteSavingVersion(true);
+      setRewriteError(null);
+      // Base content: latest saved version for this resume (if any), else empty structure.
+      let base: any = {
+        personal_info: {},
+        summary: '',
+        experiences: [],
+        educations: [],
+        projects: [],
+        skills: [],
+      };
+      try {
+        const versions = await api.get<Array<{ id: string; content?: unknown; version_number?: number; template?: string | null }>>(
+          `/api/v1/resume-versions?resume_id=${encodeURIComponent(rewriteResult.resume_id)}`
+        );
+        const latest = Array.isArray(versions) && versions.length > 0 ? versions[0] : null;
+        if (latest?.content) {
+          const parsed = typeof latest.content === 'string' ? JSON.parse(latest.content) : latest.content;
+          if (parsed && typeof parsed === 'object') base = { ...base, ...(parsed as Record<string, unknown>) };
+        }
+      } catch {
+        // If versions unavailable, continue with empty base (new version still created explicitly by user action).
+      }
+
+      const next = { ...base };
+      if (rewriteResult.section === 'professional_summary') {
+        next.summary = rewriteDraft;
+      } else {
+        const map = (next.accepted_rewrites && typeof next.accepted_rewrites === 'object') ? { ...(next.accepted_rewrites as Record<string, unknown>) } : {};
+        map[rewriteResult.section] = {
+          rewritten_content: rewriteDraft,
+          original_content: rewriteResult.original_content,
+          accepted_at: new Date().toISOString(),
+          job_title: rewriteResult.job_title ?? null,
+          analysis_id: rewriteAnalysisId || null,
+        };
+        next.accepted_rewrites = map;
+      }
+
+      const versionCountRes = await api.get<Array<{ id: string }>>(`/api/v1/resume-versions?resume_id=${encodeURIComponent(rewriteResult.resume_id)}`);
+      const versionNumber = Array.isArray(versionCountRes) ? versionCountRes.length + 1 : 1;
+      await api.post('/api/v1/resume-versions/', {
+        resume_id: rewriteResult.resume_id,
+        name: `Rewrite - ${REWRITE_SECTIONS.find(s => s.value === rewriteResult.section)?.label || rewriteResult.section} (${new Date().toLocaleDateString()})`,
+        description: 'Created from accepted resume rewrite suggestion',
+        content: JSON.stringify(next),
+        template: 'professional',
+        version_number: versionNumber,
+        is_default: false,
+      });
+      toast({ title: 'Saved as new version', description: 'Accepted rewrite was saved as a new resume version. Original versions were not overwritten.', status: 'success', duration: 4000 });
+    } catch (err) {
+      const message = errorMessage(err, 'Failed to save accepted rewrite as a version.');
+      setRewriteError(message);
+      toast({ title: 'Save failed', description: message, status: 'error', duration: 5000 });
+    } finally {
+      setRewriteSavingVersion(false);
+    }
+  };
+
+  const selectedAnalysisResume = resumes.find((r) => r.id === analysisResumeId) ?? null;
+  const scoreLabel = analysisResult?.job_description_id ? 'Job compatibility score' : 'Resume quality score';
 
   return (
     <div className="min-h-screen bg-background">
@@ -421,6 +698,17 @@ export const Resume = () => {
                     >
                       View
                     </Button>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => {
+                        setAnalysisResumeId(resume.id);
+                        setAnalysisError(null);
+                        document.getElementById('resume-analysis-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                      }}
+                    >
+                      Analyze
+                    </Button>
                     <Button variant="secondary" size="sm" onClick={() => askDeleteResume(resume)}>
                       Delete
                     </Button>
@@ -448,6 +736,12 @@ export const Resume = () => {
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
+                <Link
+                  to={`/resume/editor?resumeId=${encodeURIComponent(selectedResume.id)}`}
+                  className="inline-flex items-center justify-center rounded-lg border border-border bg-white/90 px-3 py-2 text-sm font-medium text-ink hover:bg-surface-secondary transition-colors"
+                >
+                  Edit & Export
+                </Link>
                 <Button variant="secondary" size="sm" asChild>
                   <a
                     href={`${API_BASE_URL}/api/v1/resumes/${selectedResume.id}/download`}
@@ -617,6 +911,331 @@ export const Resume = () => {
             </div>
           </Card>
         )}
+
+        {/* Analysis workspace */}
+        <div id="resume-analysis-section">
+        <Card className="glass-card mt-6">
+          <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted">Analysis</p>
+              <h2 className="mt-2 text-xl font-semibold text-ink">Resume Analysis</h2>
+              <p className="mt-1 text-sm text-muted">
+                Run a resume-only review now. Job-description matching can be added when a job description is selected.
+              </p>
+            </div>
+          </div>
+
+          {resumes.length === 0 ? (
+            <EmptyState
+              title="Upload a resume to start analysis"
+              description="Once you upload a resume, you can run an analysis and review strengths, gaps, and recommendations here."
+            />
+          ) : (
+            <div className="space-y-4">
+              <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end">
+                <div>
+                  <label htmlFor="analysis-resume" className="mtg-label">Resume</label>
+                  <select
+                    id="analysis-resume"
+                    className="mtg-input"
+                    value={analysisResumeId}
+                    onChange={(e) => setAnalysisResumeId(e.target.value)}
+                    disabled={analysisLoading}
+                  >
+                    <option value="">Select a resume</option>
+                    {resumes.map((r) => (
+                      <option key={r.id} value={r.id}>{r.display_name}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="analysis-title" className="mtg-label">Analysis title (optional)</label>
+                  <input
+                    id="analysis-title"
+                    className="mtg-input"
+                    type="text"
+                    maxLength={120}
+                    placeholder={selectedAnalysisResume ? `${selectedAnalysisResume.display_name} review` : 'Resume review'}
+                    value={analysisTitle}
+                    onChange={(e) => setAnalysisTitle(e.target.value)}
+                    disabled={analysisLoading}
+                  />
+                </div>
+                <Button onClick={() => void handleRunAnalysis()} disabled={analysisLoading || !analysisResumeId}>
+                  {analysisLoading ? 'Analyzing…' : 'Run analysis'}
+                </Button>
+              </div>
+
+              {analysisError && (
+                <p role="alert" className="text-sm text-error">{analysisError}</p>
+              )}
+
+              {analysisResult && (
+                <div className="rounded-xl border border-border/60 bg-white/40 p-4 space-y-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <p className="text-sm font-medium text-ink">{analysisResult.title || 'Resume Analysis'}</p>
+                      <p className="text-xs text-muted">
+                        {new Date(analysisResult.created_at).toLocaleString()}
+                        {analysisResult.job_description_id ? ' · Job description match' : ' · Resume-only review'}
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-xs text-muted">{scoreLabel}</p>
+                      <p className="text-2xl font-semibold text-ink">
+                        {typeof analysisResult.compatibility_score === 'number' ? `${Math.round(analysisResult.compatibility_score)}%` : '—'}
+                      </p>
+                    </div>
+                  </div>
+
+                  {Array.isArray(analysisResult.resume_strengths) && analysisResult.resume_strengths.length > 0 && (
+                    <div>
+                      <h3 className="text-sm font-medium text-ink mb-2">Strengths</h3>
+                      <ul className="list-disc pl-5 text-sm text-muted space-y-1">
+                        {analysisResult.resume_strengths.map((s, i) => <li key={`${s}-${i}`}>{s}</li>)}
+                      </ul>
+                    </div>
+                  )}
+
+                  <div className="grid gap-4 md:grid-cols-3">
+                    <div>
+                      <h3 className="text-sm font-medium text-ink mb-2">Matched skills</h3>
+                      <p className="text-sm text-muted break-words">{(analysisResult.skill_matches?.matched ?? []).join(', ') || 'None identified'}</p>
+                    </div>
+                    <div>
+                      <h3 className="text-sm font-medium text-ink mb-2">Partial matches</h3>
+                      <p className="text-sm text-muted break-words">{(analysisResult.skill_matches?.partial ?? []).join(', ') || 'None'}</p>
+                    </div>
+                    <div>
+                      <h3 className="text-sm font-medium text-ink mb-2">Missing skills</h3>
+                      <p className="text-sm text-muted break-words">{(analysisResult.skill_matches?.missing ?? []).join(', ') || 'None'}</p>
+                    </div>
+                  </div>
+
+                  {analysisResult.keyword_analysis && (analysisResult.keyword_analysis.found?.length || analysisResult.keyword_analysis.missing?.length) ? (
+                    <div className="grid gap-4 md:grid-cols-2">
+                      <div>
+                        <h3 className="text-sm font-medium text-ink mb-2">Keywords found</h3>
+                        <p className="text-sm text-muted break-words">{(analysisResult.keyword_analysis.found ?? []).join(', ') || 'None'}</p>
+                      </div>
+                      <div>
+                        <h3 className="text-sm font-medium text-ink mb-2">Missing keywords</h3>
+                        <p className="text-sm text-muted break-words">{(analysisResult.keyword_analysis.missing ?? []).join(', ') || 'None'}</p>
+                      </div>
+                    </div>
+                  ) : null}
+
+                  {Array.isArray(analysisResult.improvement_recommendations) && analysisResult.improvement_recommendations.length > 0 && (
+                    <div>
+                      <h3 className="text-sm font-medium text-ink mb-2">Recommendations</h3>
+                      <div className="space-y-2">
+                        {analysisResult.improvement_recommendations.map((rec, i) => (
+                          <div key={`${rec.title ?? 'rec'}-${i}`} className="rounded-lg border border-border/50 p-3">
+                            <p className="text-sm font-medium text-ink">{rec.title || 'Recommendation'}</p>
+                            {rec.description && <p className="text-sm text-muted mt-1">{rec.description}</p>}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <div>
+                <div className="flex items-center justify-between gap-3 mb-2">
+                  <h3 className="text-sm font-medium text-ink">Analysis history</h3>
+                  <Button variant="secondary" size="sm" onClick={() => void loadAnalysisHistory()} disabled={historyLoading}>
+                    {historyLoading ? 'Refreshing…' : 'Refresh'}
+                  </Button>
+                </div>
+                {historyError ? (
+                  <p role="alert" className="text-sm text-error">{historyError}</p>
+                ) : historyLoading && analysisHistory.length === 0 ? (
+                  <p className="text-sm text-muted">Loading analyses…</p>
+                ) : analysisHistory.length === 0 ? (
+                  <p className="text-sm text-muted">No analyses yet. Run your first resume analysis above.</p>
+                ) : (
+                  <div className="space-y-2">
+                    {analysisHistory.map((a) => (
+                      <button
+                        key={a.id}
+                        type="button"
+                        onClick={() => void handleOpenAnalysis(a.id)}
+                        className="w-full text-left rounded-lg border border-border/50 p-3 hover:bg-white/40 transition-colors"
+                      >
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="text-sm font-medium text-ink truncate">{a.title || 'Resume Analysis'}</p>
+                            <p className="text-xs text-muted">
+                              {new Date(a.created_at).toLocaleString()}
+                              {a.job_description_id ? ' · Job match' : ' · Resume-only'}
+                            </p>
+                          </div>
+                          <span className="text-sm font-semibold text-ink shrink-0">
+                            {typeof a.compatibility_score === 'number' ? `${Math.round(a.compatibility_score)}%` : '—'}
+                          </span>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </Card>
+
+        {/* Rewrite workflow (existing backend rewrite endpoints) */}
+        <Card className="mt-6 glass-card">
+          <h2 className="text-xl font-semibold text-ink mb-2">Resume rewrite suggestions</h2>
+          <p className="text-sm text-muted mb-4">
+            Generate a deterministic rewrite suggestion for a resume section using the existing backend rewrite service. Select an existing analysis for job-context/ATS guidance when available. Suggestions are estimates and may need editing; they do not guarantee passing an employer ATS.
+          </p>
+
+          {resumes.length === 0 ? (
+            <p className="text-sm text-muted">Upload a resume first to generate rewrite suggestions.</p>
+          ) : (
+            <div className="space-y-5">
+              <form onSubmit={handleGenerateRewrite} className="grid gap-3 md:grid-cols-2">
+                <div>
+                  <label htmlFor="rewrite-resume" className="mtg-label">Resume to rewrite</label>
+                  <select id="rewrite-resume" className="mtg-select" value={rewriteResumeId} onChange={(e) => setRewriteResumeId(e.target.value)} disabled={rewriteLoading}>
+                    <option value="">Select a resume</option>
+                    {resumes.map((r) => <option key={r.id} value={r.id}>{r.display_name}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="rewrite-section" className="mtg-label">Section to rewrite</label>
+                  <select id="rewrite-section" className="mtg-select" value={rewriteSection} onChange={(e) => setRewriteSection(e.target.value)} disabled={rewriteLoading}>
+                    {REWRITE_SECTIONS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+                  </select>
+                </div>
+                <div className="md:col-span-2">
+                  <label htmlFor="rewrite-analysis" className="mtg-label">Target context (optional)</label>
+                  <select id="rewrite-analysis" className="mtg-select" value={rewriteAnalysisId} onChange={(e) => setRewriteAnalysisId(e.target.value)} disabled={rewriteLoading}>
+                    <option value="">No analysis context (generic rewrite)</option>
+                    {analysisHistory
+                      .filter((a) => !rewriteResumeId || a.resume_id === rewriteResumeId)
+                      .map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {(a.title || 'Analysis')} — {new Date(a.created_at).toLocaleDateString()}{a.job_description_id ? ' (job match)' : ' (resume-only)'}
+                        </option>
+                      ))}
+                  </select>
+                  <p className="text-xs text-muted mt-1">Uses an existing saved analysis for job/keyword context when available. Raw job-description text input is not supported by the current rewrite API.</p>
+                </div>
+                <div className="md:col-span-2 flex gap-2">
+                  <Button type="submit" disabled={rewriteLoading || !rewriteResumeId}>
+                    {rewriteLoading ? 'Generating…' : 'Generate rewrite'}
+                  </Button>
+                  <Button type="button" variant="secondary" onClick={() => void loadRewriteHistory()} disabled={rewriteHistoryLoading}>
+                    {rewriteHistoryLoading ? 'Refreshing…' : 'Refresh history'}
+                  </Button>
+                </div>
+              </form>
+
+              {rewriteError && <p role="alert" className="text-sm text-error">{rewriteError}</p>}
+
+              {rewriteResult && (
+                <div className="rounded-xl border border-border/60 bg-white/40 p-4 space-y-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <p className="text-sm font-medium text-ink">Rewrite suggestion</p>
+                      <p className="text-xs text-muted">
+                        {REWRITE_SECTIONS.find(s => s.value === rewriteResult.section)?.label || rewriteResult.section}
+                        {rewriteResult.job_title ? ` · Target: ${rewriteResult.job_title}` : ''}
+                        {typeof rewriteResult.compatibility_score === 'number' ? ` · ATS/compatibility estimate: ${Math.round(rewriteResult.compatibility_score)}%` : ''}
+                      </p>
+                    </div>
+                    <span className={`text-xs px-2 py-1 rounded-full border ${rewriteAccepted ? 'border-green-400/40 text-green-700' : 'border-border text-muted'}`}>
+                      {rewriteAccepted ? 'Accepted (editable)' : 'Not accepted'}
+                    </span>
+                  </div>
+
+                  {(() => {
+                    const ctx = analysisHistory.find((a) => a.id === rewriteAnalysisId) || analysisResult;
+                    const missing = ctx?.keyword_analysis?.missing ?? [];
+                    const strengths = ctx?.resume_strengths ?? [];
+                    const recs = ctx?.improvement_recommendations ?? [];
+                    const hasGuidance = missing.length > 0 || strengths.length > 0 || recs.length > 0 || typeof ctx?.compatibility_score === 'number';
+                    if (!hasGuidance) return null;
+                    return (
+                      <div className="rounded-lg border border-border/40 p-3 space-y-2">
+                        <p className="text-sm font-medium text-ink">ATS / gap guidance (from selected analysis)</p>
+                        {typeof ctx?.compatibility_score === 'number' && <p className="text-xs text-muted">Compatibility score (estimate): {Math.round(ctx.compatibility_score)}%</p>}
+                        {missing.length > 0 && <p className="text-sm text-muted"><span className="font-medium text-ink">Missing keywords:</span> {missing.join(', ')}</p>}
+                        {strengths.length > 0 && <p className="text-sm text-muted"><span className="font-medium text-ink">Strengths:</span> {strengths.join(', ')}</p>}
+                        {recs.length > 0 && (
+                          <div>
+                            <p className="text-sm font-medium text-ink">Recommendations</p>
+                            <ul className="list-disc list-inside text-sm text-muted">
+                              {recs.slice(0, 4).map((r, i) => <li key={`${r.title || 'rec'}-${i}`}>{r.title || r.description || 'Recommendation'}</li>)}
+                            </ul>
+                          </div>
+                        )}
+                        <p className="text-xs text-muted">ATS scores/gaps are estimates from backend analysis, not a guarantee of passing employer screening.</p>
+                      </div>
+                    );
+                  })()}
+
+                  <div className="grid gap-4 md:grid-cols-2">
+                    <div>
+                      <label className="mtg-label">Original</label>
+                      <textarea className="mtg-input min-h-[180px]" value={rewriteResult.original_content} readOnly aria-label="Original section content" />
+                    </div>
+                    <div>
+                      <label htmlFor="rewrite-draft" className="mtg-label">Rewritten suggestion (editable before accept/save)</label>
+                      <textarea id="rewrite-draft" className="mtg-input min-h-[180px]" value={rewriteDraft} onChange={(e) => setRewriteDraft(e.target.value)} aria-label="Rewritten section content" />
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap gap-2">
+                    <Button type="button" onClick={handleAcceptRewrite} disabled={!rewriteResult}>Accept rewrite</Button>
+                    <Button type="button" variant="secondary" onClick={handleRejectRewrite}>Reject / reset</Button>
+                    <Button type="button" variant="secondary" onClick={() => void handleSaveAcceptedRewriteAsVersion()} disabled={!rewriteAccepted || rewriteSavingVersion}>
+                      {rewriteSavingVersion ? 'Saving version…' : 'Save accepted as new version'}
+                    </Button>
+                  </div>
+                  <p className="text-xs text-muted">
+                    Accepting does not overwrite your original resume or existing versions. Saving creates a new resume version. For “Professional summary”, the accepted text is saved to the version summary field; other sections are saved in version content as accepted rewrite data (editor field mapping is limited by current content schema).
+                  </p>
+                </div>
+              )}
+
+              <div>
+                <div className="flex items-center justify-between gap-3 mb-2">
+                  <h3 className="text-sm font-medium text-ink">Rewrite history</h3>
+                </div>
+                {rewriteHistoryError ? (
+                  <p role="alert" className="text-sm text-error">{rewriteHistoryError}</p>
+                ) : rewriteHistoryLoading && rewriteHistory.length === 0 ? (
+                  <p className="text-sm text-muted">Loading rewrite history…</p>
+                ) : rewriteHistory.length === 0 ? (
+                  <p className="text-sm text-muted">No rewrite suggestions yet.</p>
+                ) : (
+                  <div className="space-y-2">
+                    {rewriteHistory.filter((r) => !rewriteResumeId || r.resume_id === rewriteResumeId).map((r) => (
+                      <button
+                        key={r.id}
+                        type="button"
+                        onClick={() => { setRewriteResult(r); setRewriteDraft(r.rewritten_content || ''); setRewriteAccepted(false); setRewriteError(null); }}
+                        className="w-full text-left rounded-lg border border-border/50 p-3 hover:bg-white/40 transition-colors"
+                      >
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="text-sm font-medium text-ink truncate">{REWRITE_SECTIONS.find(s => s.value === r.section)?.label || r.section}</p>
+                            <p className="text-xs text-muted">{new Date(r.created_at).toLocaleString()}{r.job_title ? ` · ${r.job_title}` : ''}</p>
+                          </div>
+                          <span className="text-xs text-muted shrink-0">View</span>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </Card>
+        </div>
 
         {/* Delete confirmation */}
         {showDeleteConfirm && selectedResume && (

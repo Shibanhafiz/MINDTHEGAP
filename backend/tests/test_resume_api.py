@@ -276,3 +276,223 @@ def test_resume_structured_extraction_handles_section_headings_without_nameerror
     assert any("python" in s.lower() for s in data["skills"])
     # Normal non-heading text did not crash parsing.
     assert "Interests" not in "".join(data.get("projects") or []).lower()
+
+
+def _get_user_id(db, email: str):
+    from app.models.user import User
+    from sqlalchemy import select
+    from sqlalchemy.orm import Session
+
+    with Session(db) as session:
+        return session.scalar(select(User.id).where(User.email == email))
+
+
+def _create_job_description(db, *, user_id, title="Backend Engineer", company="Acme", raw_text="Looking for Python SQL FastAPI developer with Docker experience.", extracted_skills=None):
+    from app.models.job_description import JobDescription
+    from sqlalchemy.orm import Session
+
+    with Session(db) as session:
+        jd = JobDescription(
+            user_id=user_id,
+            title=title,
+            company=company,
+            raw_text=raw_text,
+            extracted_skills=extracted_skills or ["python", "sql", "fastapi", "docker"],
+        )
+        session.add(jd)
+        session.commit()
+        session.refresh(jd)
+        return jd
+
+
+def test_resume_analysis_create_list_get_with_job_description(client, db):
+    owner = _signup_and_login("analysis-happy@example.com")
+    upload = _upload_resume(owner, filename="analysis-happy.docx", data=_make_docx_bytes("Jane Doe\njane@example.com\nSkills\nPython SQL FastAPI\nExperience\nBuilt APIs"))
+    assert upload.status_code == 201
+    resume_id = upload.json()["id"]
+
+    owner_id = _get_user_id(db, "analysis-happy@example.com")
+    jd = _create_job_description(db, user_id=owner_id)
+
+    created = owner.post(
+        "/api/v1/resume-analyses/",
+        json={"resume_id": resume_id, "job_description_id": str(jd.id), "title": "Backend Match"},
+        headers=_csrf(owner),
+    )
+    assert created.status_code == 201
+    body = created.json()
+    analysis_id = body["id"]
+    assert body["user_id"] == str(owner_id)
+    assert body["resume_id"] == resume_id
+    assert body["job_description_id"] == str(jd.id)
+    assert body["title"] == "Backend Match"
+    assert isinstance(body["compatibility_score"], (int, float))
+    assert 0 <= body["compatibility_score"] <= 100
+    assert isinstance(body["score_breakdown"], dict)
+    assert isinstance(body["skill_matches"], dict)
+    assert isinstance(body["keyword_analysis"], dict)
+    assert isinstance(body["resume_strengths"], list)
+    assert isinstance(body["improvement_recommendations"], list)
+    assert isinstance(body["analysis_metadata"], dict)
+    # datetime serialization
+    from datetime import datetime
+    datetime.fromisoformat(body["created_at"].replace("Z", "+00:00"))
+    datetime.fromisoformat(body["updated_at"].replace("Z", "+00:00"))
+
+    listed = owner.get("/api/v1/resume-analyses/")
+    assert listed.status_code == 200
+    items = listed.json()
+    assert len(items) == 1
+    assert items[0]["id"] == analysis_id
+
+    fetched = owner.get(f"/api/v1/resume-analyses/{analysis_id}")
+    assert fetched.status_code == 200
+    assert fetched.json()["id"] == analysis_id
+    assert fetched.json()["resume_id"] == resume_id
+
+
+def test_resume_analysis_resume_only_without_job_description(client, db):
+    owner = _signup_and_login("analysis-resume-only@example.com")
+    upload = _upload_resume(owner, filename="resume-only.docx", data=_make_docx_bytes("Jane Doe\nProfessional Summary\nBackend engineer\nSkills\nPython SQL\nExperience\nBuilt APIs"))
+    assert upload.status_code == 201
+    resume_id = upload.json()["id"]
+
+    created = owner.post(
+        "/api/v1/resume-analyses/",
+        json={"resume_id": resume_id},
+        headers=_csrf(owner),
+    )
+    assert created.status_code == 201
+    body = created.json()
+    assert body["resume_id"] == resume_id
+    assert body["job_description_id"] is None
+    assert body["title"] == "Resume Analysis"
+    assert isinstance(body["compatibility_score"], (int, float))
+    assert isinstance(body["resume_strengths"], list)
+    assert isinstance(body["improvement_recommendations"], list)
+    assert isinstance(body["skill_matches"], dict)
+
+
+def test_resume_analysis_invalid_resume_and_ownership(client, db):
+    owner = _signup_and_login("analysis-owner2@example.com")
+    other = _signup_and_login("analysis-other2@example.com")
+    upload = _upload_resume(owner, filename="owner.docx")
+    assert upload.status_code == 201
+    resume_id = upload.json()["id"]
+
+    # missing resume
+    missing = owner.post(
+        "/api/v1/resume-analyses/",
+        json={"resume_id": "00000000-0000-0000-0000-000000000000"},
+        headers=_csrf(owner),
+    )
+    assert missing.status_code == 404
+
+    # other user cannot analyze owner's resume
+    forbidden = other.post(
+        "/api/v1/resume-analyses/",
+        json={"resume_id": resume_id},
+        headers=_csrf(other),
+    )
+    assert forbidden.status_code == 404
+
+
+def test_resume_analysis_job_description_ownership_and_invalid_id(client, db):
+    owner = _signup_and_login("analysis-jd-owner@example.com")
+    other = _signup_and_login("analysis-jd-other@example.com")
+    upload = _upload_resume(owner, filename="owner-jd.docx")
+    assert upload.status_code == 201
+    resume_id = upload.json()["id"]
+
+    other_id = _get_user_id(db, "analysis-jd-other@example.com")
+    other_jd = _create_job_description(db, user_id=other_id, title="Other JD")
+
+    # cannot use another user's JD
+    forbidden = owner.post(
+        "/api/v1/resume-analyses/",
+        json={"resume_id": resume_id, "job_description_id": str(other_jd.id)},
+        headers=_csrf(owner),
+    )
+    assert forbidden.status_code == 404
+
+    # invalid/nonexistent JD id
+    missing = owner.post(
+        "/api/v1/resume-analyses/",
+        json={"resume_id": resume_id, "job_description_id": "00000000-0000-0000-0000-000000000000"},
+        headers=_csrf(owner),
+    )
+    assert missing.status_code == 404
+
+
+def test_resume_analysis_get_requires_ownership(client, db):
+    owner = _signup_and_login("analysis-get-owner@example.com")
+    other = _signup_and_login("analysis-get-other@example.com")
+    upload = _upload_resume(owner, filename="get-owner.docx")
+    assert upload.status_code == 201
+    resume_id = upload.json()["id"]
+
+    created = owner.post(
+        "/api/v1/resume-analyses/",
+        json={"resume_id": resume_id},
+        headers=_csrf(owner),
+    )
+    assert created.status_code == 201
+    analysis_id = created.json()["id"]
+
+    assert other.get(f"/api/v1/resume-analyses/{analysis_id}").status_code == 404
+    assert owner.get(f"/api/v1/resume-analyses/{analysis_id}").status_code == 200
+
+def _content_disposition_parts(value: str) -> dict[str, str]:
+    parts = [p.strip() for p in value.split(";") if p.strip()]
+    out: dict[str, str] = {}
+    if parts:
+        out["type"] = parts[0].lower()
+    for part in parts[1:]:
+        if "=" in part:
+            k, v = part.split("=", 1)
+            out[k.strip().lower()] = v.strip()
+    return out
+
+
+def test_resume_download_content_disposition_and_ownership(client, db):
+    owner = _signup_and_login("download-owner@example.com")
+    other = _signup_and_login("download-other@example.com")
+    payload = _make_docx_bytes("Jane Doe\nPython SQL")
+    upload = _upload_resume(owner, filename="My Resume (Final).docx", data=payload)
+    assert upload.status_code == 201
+    resume_id = upload.json()["id"]
+
+    resp = owner.get(f"/api/v1/resumes/{resume_id}/download")
+    assert resp.status_code == 200
+    assert resp.headers["content-type"].startswith("application/vnd.openxmlformats-officedocument")
+    cd = resp.headers.get("content-disposition", "")
+    parts = _content_disposition_parts(cd)
+    assert parts.get("type") == "attachment"
+    # parentheses are sanitized out by the safe-char allowlist; spaces and extension are preserved
+    assert parts.get("filename") == '"My Resume Final.docx"'
+    assert "filename*=UTF-8''My%20Resume%20Final.docx" in cd
+    assert not cd.startswith('attachment; filename="*')
+    assert resp.content == payload
+
+    # ownership protection remains intact
+    assert other.get(f"/api/v1/resumes/{resume_id}/download").status_code == 404
+
+
+def test_resume_download_sanitizes_unsafe_filename_characters(client, db):
+    owner = _signup_and_login("download-sanitize@example.com")
+    payload = _make_docx_bytes("Sanitize")
+    upload = _upload_resume(owner, filename='bad"\\name;<>.docx', data=payload)
+    assert upload.status_code == 201
+    resume_id = upload.json()["id"]
+
+    resp = owner.get(f"/api/v1/resumes/{resume_id}/download")
+    assert resp.status_code == 200
+    cd = resp.headers.get("content-disposition", "")
+    parts = _content_disposition_parts(cd)
+    filename = parts.get("filename", "")
+    assert filename.startswith('"') and filename.endswith('"')
+    assert "*" not in filename
+    assert '"' not in filename[1:-1]
+    assert "\\" not in filename
+    assert ";" not in filename[1:-1]
+    assert filename.lower().endswith('.docx"')

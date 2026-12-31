@@ -67,11 +67,19 @@ def create_resume_version(
     return db_version
 
 
-def list_user_versions(db: Session, user_id: uuid.UUID) -> List[ResumeVersion]:
-    """List all resume versions for the authenticated user."""
-    stmt = select(ResumeVersion).where(ResumeVersion.user_id == user_id).order_by(
-        ResumeVersion.version_number.desc(), ResumeVersion.created_at.desc()
-    )
+def list_user_versions(
+    db: Session,
+    user_id: uuid.UUID,
+    resume_id: uuid.UUID | None = None,
+) -> List[ResumeVersion]:
+    """List resume versions for the authenticated user.
+
+    Optionally filter by resume_id (ownership is enforced by the caller/route).
+    """
+    stmt = select(ResumeVersion).where(ResumeVersion.user_id == user_id)
+    if resume_id is not None:
+        stmt = stmt.where(ResumeVersion.resume_id == resume_id)
+    stmt = stmt.order_by(ResumeVersion.version_number.desc(), ResumeVersion.created_at.desc())
     result = db.execute(stmt)
     return result.scalars().unique().all()
 

@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import re
 from collections import Counter
+from datetime import datetime, timezone
 from io import BytesIO
 
 from fastapi import HTTPException
@@ -72,9 +73,11 @@ def _extract_resume_text(resume: Resume) -> str:
     return ""
 
 
-def _extract_job_description_text(job_description: JobDescription) -> str:
+def _extract_job_description_text(job_description: JobDescription | None) -> str:
     """Return the raw text of a job description."""
-    return job_description.raw_text
+    if job_description is None:
+        return ""
+    return job_description.raw_text or ""
 
 
 # ---------------------------------------------------------------------------
@@ -169,7 +172,7 @@ def _keyword_coverage(
 
 def analyze_resume_against_job(
     resume: Resume,
-    job_description: JobDescription,
+    job_description: JobDescription | None,
     user_id: uuid.UUID,
     db_session_factory,
 ) -> dict:
@@ -184,7 +187,7 @@ def analyze_resume_against_job(
 
     # 2. Extract skills from both sources
     # Resume skills come from the structured data we already extracted
-    resume_structured = _parse_json_field(resume.structured_data)
+    resume_structured = _parse_json_field(resume.structured_data) or {}
     resume_skills: list[str] = resume_structured.get("skills", []) or []
 
     # Extract skills from job description text
@@ -192,7 +195,7 @@ def analyze_resume_against_job(
 
     # Also try to extract structured skills from the job description if available
     job_extracted_skills: list[str] = []
-    if job_description.extracted_skills:
+    if job_description is not None and job_description.extracted_skills:
         je = _parse_json_field(job_description.extracted_skills)
         if isinstance(je, list):
             job_extracted_skills = je
@@ -203,20 +206,25 @@ def analyze_resume_against_job(
     job_skills = [_normalize_skill(s) for s in job_extracted_skills]
 
     # 3. Skill matching
-    skill_matches = _match_skills(resume_skills, job_skills)
-
-    # 4. Categorize matches
     matched_skills: list[str] = []
     partial_skills: list[str] = []
     missing_skills: list[str] = []
 
-    for skill, status in skill_matches.items():
-        if status == "matched":
-            matched_skills.append(skill)
-        elif status == "partial":
-            partial_skills.append(skill)
-        else:
-            missing_skills.append(skill)
+    if job_description is None:
+        # Resume-only analysis: no job-skill gap comparison.
+        matched_skills = [_normalize_skill(s) for s in resume_skills if _normalize_skill(s)]
+        partial_skills = []
+        missing_skills = []
+    else:
+        skill_matches = _match_skills(resume_skills, job_skills)
+        # 4. Categorize matches
+        for skill, status in skill_matches.items():
+            if status == "matched":
+                matched_skills.append(skill)
+            elif status == "partial":
+                partial_skills.append(skill)
+            else:
+                missing_skills.append(skill)
 
     # 5. Keyword analysis
     resume_keywords = _extract_keywords(resume_text)
@@ -232,6 +240,8 @@ def analyze_resume_against_job(
         resume_structured,
         kw_analysis,
         completeness,
+        has_job_description=job_description is not None,
+        resume_skill_count=len([s for s in resume_skills if str(s).strip()]),
     )
 
     # 8. Generate recommendations
@@ -242,6 +252,7 @@ def analyze_resume_against_job(
         kw_analysis,
         completeness,
         resume_structured,
+        has_job_description=job_description is not None,
     )
 
     # 9. Build the result dict
@@ -258,9 +269,9 @@ def analyze_resume_against_job(
         "improvement_recommendations": recommendations,
         "analysis_metadata": {
             "resume_id": str(resume.id),
-            "job_description_id": str(job_description.id),
+            "job_description_id": str(job_description.id) if job_description is not None else None,
             "resume_file_type": resume.file_type,
-            "analysis_timestamp": datetime.utcnow().isoformat(),
+            "analysis_timestamp": datetime.now(timezone.utc).isoformat(),
         },
     }
 
@@ -326,12 +337,28 @@ def _analyze_resume_completeness(resume_text: str) -> dict[str, object]:
     }
 
 
+def _format_breakdown(score: float, completeness: dict[str, object]) -> dict[str, object]:
+    """Return a simple, transparent score breakdown."""
+    strengths = completeness.get("strengths", []) or []
+    weaknesses = completeness.get("weaknesses", []) or []
+    sections = completeness.get("sections_present", []) or []
+    return {
+        "overall_score": score,
+        "strengths_count": len(strengths),
+        "weaknesses_count": len(weaknesses),
+        "sections_present": list(sections),
+    }
+
+
 def _compute_compatibility_score(
     matched_skills: list[str],
     partial_skills: list[str],
     resume_structured: dict | None,
     kw_analysis: dict[str, object],
     completeness: dict[str, object],
+    *,
+    has_job_description: bool = True,
+    resume_skill_count: int = 0,
 ) -> float:
     """Calculate the Job Compatibility Score (0-100).
 
@@ -343,6 +370,14 @@ def _compute_compatibility_score(
 
     Missing component weights are redistributed proportionally.
     """
+    if not has_job_description:
+        # Resume-only review: score based on completeness and resume skill presence.
+        strengths = len(completeness.get("strengths", []))
+        completeness_pct = min(1.0, strengths / 5)
+        skills_pct = min(1.0, resume_skill_count / 5)
+        score = (completeness_pct * 0.7 + skills_pct * 0.3) * 100
+        return round(min(score, 100.0), 1)
+
     weights: dict[str, float] = {
         "required": 0.50,
         "preferred": 0.20,
@@ -350,10 +385,8 @@ def _compute_compatibility_score(
         "keyword": 0.10,
     }
 
-    total_weight = sum(w for w in weights.values() if w is not None)
     # Redistribute if any component is absent (e.g., no projects section)
     active: dict[str, float] = {}
-    remaining_weight = 0.0
 
     # Required skills coverage
     required_count = len(matched_skills) + len(partial_skills)  # skills addressed
@@ -403,9 +436,55 @@ def _generate_recommendations(
     kw_analysis: dict[str, object],
     completeness: dict[str, object],
     resume_structured: dict | None,
+    *,
+    has_job_description: bool = True,
 ) -> list[dict[str, object]]:
     """Generate deterministic, actionable recommendations."""
     recommendations: list[dict[str, object]] = []
+
+    if not has_job_description:
+        # Resume-only review: focus on completeness and resume quality.
+        if not resume_structured or not resume_structured.get("professional_summary"):
+            recommendations.append(
+                {
+                    "category": "content_addition",
+                    "priority": "high",
+                    "title": "Add a professional summary",
+                    "description": "A concise professional summary at the top of your resume helps recruiters quickly understand your fit for a role.",
+                    "action": "update_resume",
+                }
+            )
+        if not resume_structured or not resume_structured.get("skills"):
+            recommendations.append(
+                {
+                    "category": "skill_gap",
+                    "priority": "high",
+                    "title": "Add a skills section",
+                    "description": "List your key technical and professional skills so your resume can be matched against target roles.",
+                    "action": "update_resume",
+                }
+            )
+        for weakness in (completeness.get("weaknesses") or [])[:3]:
+            recommendations.append(
+                {
+                    "category": "content_improvement",
+                    "priority": "medium",
+                    "title": "Improve resume completeness",
+                    "description": str(weakness),
+                    "action": "update_resume",
+                }
+            )
+        if not recommendations:
+            recommendations.append(
+                {
+                    "category": "content_improvement",
+                    "priority": "low",
+                    "title": "Resume looks structurally complete",
+                    "description": "Consider tailoring this resume to a specific job description to get a match score and targeted keyword/skill gaps.",
+                    "action": "update_resume",
+                }
+            )
+        return recommendations
 
     # 1. Missing required skills -> roadmap
     if missing_skills:
@@ -503,13 +582,13 @@ async def create_resume_analysis(
     job_description_id: uuid.UUID | None,
     user: object,  # User model instance (has .id)
     db_session_factory,
+    *,
+    title: str | None = None,
 ) -> ResumeAnalysis:
     """Run the analysis and persist the result.
 
     Ownership is enforced by the caller (service layer).
     """
-    from sqlalchemy.orm import Session as Session_
-
     factory, should_close = _open_session(db_session_factory)
     try:
         # Load related entities
@@ -520,12 +599,17 @@ async def create_resume_analysis(
                 status_code=404, detail="Resume not found or not owned by user."
             )
 
-        stmt = select(JobDescription).where(JobDescription.id == job_description_id)
-        job_description = factory.scalar(stmt) if job_description_id else None
-        if job_description_id and job_description is None:
-            raise HTTPException(
-                status_code=404, detail="Job description not found."
+        job_description = None
+        if job_description_id is not None:
+            stmt = select(JobDescription).where(
+                JobDescription.id == job_description_id,
+                JobDescription.user_id == user.id,
             )
+            job_description = factory.scalar(stmt)
+            if job_description is None:
+                raise HTTPException(
+                    status_code=404, detail="Job description not found or not owned by user."
+                )
 
         # Perform analysis
         analysis_result = analyze_resume_against_job(
@@ -533,11 +617,12 @@ async def create_resume_analysis(
         )
 
         # Persist
+        analysis_title = title or (job_description.title if job_description and job_description.title else "Resume Analysis")
         analysis = ResumeAnalysis(
             user_id=user.id,
             resume_id=resume_id,
             job_description_id=job_description_id,
-            title=job_description.title if job_description else "Resume Analysis",
+            title=analysis_title,
             compatibility_score=analysis_result.get("compatibility_score"),
             score_breakdown=json.dumps(
                 analysis_result.get("score_breakdown", {})

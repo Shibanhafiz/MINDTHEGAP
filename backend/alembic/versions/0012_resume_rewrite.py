@@ -7,7 +7,6 @@ Create Date: 2026-12-19
 
 from alembic import op
 import sqlalchemy as sa
-from sqlalchemy import Uuid, Text
 
 
 revision = "0012_resume_rewrite"
@@ -29,9 +28,30 @@ def upgrade() -> None:
         sa.Column("job_title", sa.Text(), nullable=True),
         sa.Column("compatibility_score", sa.Float(), nullable=True),
         sa.Column("generation_metadata", sa.Text(), nullable=True),
-        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
-        sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            nullable=False,
+            server_default=sa.text("now()"),
+        ),
+        sa.Column(
+            "updated_at",
+            sa.DateTime(timezone=True),
+            nullable=False,
+            server_default=sa.text("now()"),
+        ),
         sa.PrimaryKeyConstraint("id"),
+        sa.ForeignKeyConstraint(["user_id"], ["users.id"]),
+        sa.ForeignKeyConstraint(["resume_id"], ["resumes.id"]),
+        sa.ForeignKeyConstraint(["job_description_id"], ["job_descriptions.id"]),
+        sa.CheckConstraint(
+            "section IN ('professional_summary', 'work_experience', 'project_descriptions', 'skills', 'achievements', 'certifications_education')",
+            name="resume_rewrites_section_check",
+        ),
+        sa.CheckConstraint(
+            "compatibility_score IS NULL OR (compatibility_score >= 0 and compatibility_score <= 100)",
+            name="resume_rewrites_score_check",
+        ),
     )
     op.create_index(
         "resume_rewrites_user_id_idx", "resume_rewrites", ["user_id"], unique=False

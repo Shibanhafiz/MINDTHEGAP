@@ -1,4 +1,4 @@
-import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from './context/AuthProvider';
 import { Layout } from './components/layout/Layout';
 import { AdminRoute, AuthRoute, ProtectedRoute } from './components/layout/ProtectedRoute';
@@ -19,7 +19,6 @@ import { AssessmentHistory } from './pages/AssessmentHistory';
 import { Career } from './pages/Career';
 import { CareerAnalysisDetail } from './pages/CareerAnalysisDetail';
 import { Roadmap } from './pages/Roadmap';
-import { ResumeAnalysis } from './pages/ResumeAnalysis';
 import { Opportunities } from './pages/Opportunities';
 import { OpportunityDetail } from './pages/OpportunityDetail';
 import { AdminDashboard } from './pages/admin/AdminDashboard';
@@ -28,6 +27,7 @@ import { AdminQuestions } from './pages/admin/AdminQuestions';
 import { AdminOpportunities } from './pages/admin/AdminOpportunities';
 import { AdminReports } from './pages/admin/AdminReports';
 import { Resume } from './pages/Resume';
+import { ResumeEditor } from './pages/ResumeEditor';
 
 function App() {
   return (
@@ -198,10 +198,19 @@ function App() {
             />
 
             <Route
+              path="/resume/editor"
+              element={
+                <ProtectedRoute>
+                  <ResumeEditor />
+                </ProtectedRoute>
+              }
+            />
+
+            <Route
               path="/resume-analyses"
               element={
                 <ProtectedRoute>
-                  <ResumeAnalysis />
+                  <Navigate to="/resume" replace />
                 </ProtectedRoute>
               }
             />
