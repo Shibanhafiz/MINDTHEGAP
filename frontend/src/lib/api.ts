@@ -71,7 +71,7 @@ export async function createResumeAnalysis(
 ) {
   try {
     const response = await axios.post<ResumeAnalysisResponse>(
-      "/api/v1/resume-analyses",
+      "/api/v1/resume-analyses/",
       {
         resume_id: input.resume_id,
         job_description_id: input.job_description_id,
@@ -94,7 +94,7 @@ export async function listResumeAnalyses(
   onError?: (error: string) => void
 ) {
   try {
-    const response = await axios.get<ResumeAnalysisListResponse>("/api/v1/resume-analyses");
+    const response = await axios.get<ResumeAnalysisListResponse>("/api/v1/resume-analyses/");
     onSuccess?.(response.data);
     return response.data;
   } catch (err: any) {
@@ -190,7 +190,7 @@ export async function createResumeRewrite(
 ) {
   try {
     const response = await axios.post<ResumeRewriteResponse>(
-      "/api/v1/resume-rewrites",
+      "/api/v1/resume-rewrites/",
       {
         resume_id: input.resume_id,
         job_description_id: input.job_description_id,
@@ -214,7 +214,7 @@ export async function listResumeRewrites(
   onError?: (error: string) => void
 ) {
   try {
-    const response = await axios.get<ResumeRewriteListResponse>("/api/v1/resume-rewrites");
+    const response = await axios.get<ResumeRewriteListResponse>("/api/v1/resume-rewrites/");
     onSuccess?.(response.data);
     return response.data;
   } catch (err: any) {

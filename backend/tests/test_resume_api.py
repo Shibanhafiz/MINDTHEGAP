@@ -496,3 +496,201 @@ def test_resume_download_sanitizes_unsafe_filename_characters(client, db):
     assert "\\" not in filename
     assert ";" not in filename[1:-1]
     assert filename.lower().endswith('.docx"')
+
+
+_REWRITE_RESUME_TEXT = "\n".join([
+    "Jane Doe",
+    "jane@example.com",
+    "Professional Summary",
+    "Backend engineer.",
+    "Skills",
+    "Python, SQL",
+    "Projects",
+    "Built API",
+    "Experience",
+    "Developer at Acme",
+    "Certifications",
+    "AWS CCP",
+    "Achievements",
+    "Won hackathon",
+    "Interests",
+    "Reading",
+])
+
+
+def test_resume_rewrite_flow_auth_csrf_validation_history_and_ownership(client, db):
+    owner = _signup_and_login("rewrite-owner@example.com")
+    other = _signup_and_login("rewrite-other@example.com")
+    upload = _upload_resume(owner, filename="rewrite.docx", data=_make_docx_bytes(_REWRITE_RESUME_TEXT))
+    assert upload.status_code == 201
+    resume_id = upload.json()["id"]
+
+    # Auth and CSRF protection.
+    assert client.post(
+        "/api/v1/resume-rewrites/",
+        json={"resume_id": resume_id, "section": "professional_summary"},
+        headers=_csrf(client),
+    ).status_code == 401
+    assert owner.post(
+        "/api/v1/resume-rewrites/",
+        json={"resume_id": resume_id, "section": "professional_summary"},
+    ).status_code == 403
+
+    # Section validation happens before persistence (422, not a DB 500).
+    bad_section = owner.post(
+        "/api/v1/resume-rewrites/",
+        json={"resume_id": resume_id, "section": "not_a_supported_section"},
+        headers=_csrf(owner),
+    )
+    assert bad_section.status_code == 422
+
+    # Missing or unowned resume returns 404.
+    missing = owner.post(
+        "/api/v1/resume-rewrites/",
+        json={"resume_id": "00000000-0000-0000-0000-000000000000", "section": "professional_summary"},
+        headers=_csrf(owner),
+    )
+    assert missing.status_code == 404
+    foreign_resume = other.post(
+        "/api/v1/resume-rewrites/",
+        json={"resume_id": resume_id, "section": "professional_summary"},
+        headers=_csrf(other),
+    )
+    assert foreign_resume.status_code == 404
+
+    # Generic rewrite works without a job description or analysis.
+    created = owner.post(
+        "/api/v1/resume-rewrites/",
+        json={"resume_id": resume_id, "section": "professional_summary"},
+        headers=_csrf(owner),
+    )
+    assert created.status_code == 201, created.text
+    body = created.json()
+    rewrite_id = body["id"]
+    assert body["resume_id"] == resume_id
+    assert body["section"] == "professional_summary"
+    assert body["job_description_id"] is None
+    assert body["job_title"] is None
+    assert body["compatibility_score"] is None
+    assert "Backend engineer" in body["original_content"]
+    assert body["rewritten_content"].strip()
+    assert isinstance(body["generation_metadata"], dict)
+    assert body["generation_metadata"]["generated_deterministically"] is True
+    assert body["generation_metadata"]["analysis_id"] is None
+
+    listed = owner.get("/api/v1/resume-rewrites/")
+    assert listed.status_code == 200
+    assert [item["id"] for item in listed.json()] == [rewrite_id]
+
+    fetched = owner.get(f"/api/v1/resume-rewrites/{rewrite_id}")
+    assert fetched.status_code == 200
+    assert fetched.json()["id"] == rewrite_id
+    assert fetched.json()["generation_metadata"]["section"] == "professional_summary"
+
+    # Ownership and CSRF on read/delete.
+    assert other.get(f"/api/v1/resume-rewrites/{rewrite_id}").status_code == 404
+    assert other.delete(f"/api/v1/resume-rewrites/{rewrite_id}", headers=_csrf(other)).status_code == 404
+    assert owner.delete(f"/api/v1/resume-rewrites/{rewrite_id}").status_code == 403
+    deleted = owner.delete(f"/api/v1/resume-rewrites/{rewrite_id}", headers=_csrf(owner))
+    assert deleted.status_code == 204
+    assert owner.get(f"/api/v1/resume-rewrites/{rewrite_id}").status_code == 404
+
+
+def test_resume_rewrite_supports_all_canonical_sections(client, db):
+    owner = _signup_and_login("rewrite-sections@example.com")
+    upload = _upload_resume(owner, filename="sections.docx", data=_make_docx_bytes(_REWRITE_RESUME_TEXT))
+    assert upload.status_code == 201
+    resume_id = upload.json()["id"]
+
+    for section in (
+        "professional_summary",
+        "work_experience",
+        "project_descriptions",
+        "skills",
+        "achievements",
+        "certifications_education",
+    ):
+        created = owner.post(
+            "/api/v1/resume-rewrites/",
+            json={"resume_id": resume_id, "section": section},
+            headers=_csrf(owner),
+        )
+        assert created.status_code == 201, f"{section}: {created.text}"
+        body = created.json()
+        assert body["section"] == section
+        assert body["original_content"].strip()
+        assert body["rewritten_content"].strip()
+
+
+def test_resume_rewrite_uses_owned_analysis_and_job_description_context(client, db):
+    owner = _signup_and_login("rewrite-context@example.com")
+    other = _signup_and_login("rewrite-context-other@example.com")
+    upload = _upload_resume(owner, filename="context.docx", data=_make_docx_bytes(_REWRITE_RESUME_TEXT))
+    assert upload.status_code == 201
+    resume_id = upload.json()["id"]
+
+    owner_id = _get_user_id(db, "rewrite-context@example.com")
+    jd = _create_job_description(db, user_id=owner_id)
+    analysis = owner.post(
+        "/api/v1/resume-analyses/",
+        json={"resume_id": resume_id, "job_description_id": str(jd.id), "title": "Backend Match"},
+        headers=_csrf(owner),
+    )
+    assert analysis.status_code == 201, analysis.text
+    analysis_body = analysis.json()
+    analysis_id = analysis_body["id"]
+
+    created = owner.post(
+        "/api/v1/resume-rewrites/",
+        json={"resume_id": resume_id, "section": "skills", "analysis_id": analysis_id},
+        headers=_csrf(owner),
+    )
+    assert created.status_code == 201, created.text
+    body = created.json()
+    assert body["job_description_id"] == str(jd.id)
+    assert body["job_title"] == "Backend Engineer"
+    assert abs(body["compatibility_score"] - analysis_body["compatibility_score"]) < 1e-6
+    assert body["generation_metadata"]["analysis_id"] == analysis_id
+    assert body["original_content"].strip()
+
+    explicit_jd = owner.post(
+        "/api/v1/resume-rewrites/",
+        json={
+            "resume_id": resume_id,
+            "section": "work_experience",
+            "job_description_id": str(jd.id),
+        },
+        headers=_csrf(owner),
+    )
+    assert explicit_jd.status_code == 201, explicit_jd.text
+    assert explicit_jd.json()["job_title"] == "Backend Engineer"
+    assert explicit_jd.json()["job_description_id"] == str(jd.id)
+
+    # Unowned job description / analysis IDs are rejected with 404.
+    other_id = _get_user_id(db, "rewrite-context-other@example.com")
+    other_jd = _create_job_description(db, user_id=other_id, title="Other Job")
+    forbidden_jd = owner.post(
+        "/api/v1/resume-rewrites/",
+        json={
+            "resume_id": resume_id,
+            "section": "skills",
+            "job_description_id": str(other_jd.id),
+        },
+        headers=_csrf(owner),
+    )
+    assert forbidden_jd.status_code == 404
+
+    other_resume = _upload_resume(other, filename="other-context.docx")
+    assert other_resume.status_code == 201
+    other_analysis = other.post(
+        "/api/v1/resume-analyses/",
+        json={"resume_id": other_resume.json()["id"]},
+        headers=_csrf(other),
+    )
+    assert other_analysis.status_code == 201
+    stolen_analysis = owner.post(
+        "/api/v1/resume-rewrites/",
+        json={"resume_id": resume_id, "section": "skills", "analysis_id": other_analysis.json()["id"]},
+        headers=_csrf(owner),
+    )
+    assert stolen_analysis.status_code == 404

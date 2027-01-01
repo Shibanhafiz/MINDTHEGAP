@@ -48,8 +48,8 @@ describe('ResumeEditor integration', () => {
 
   it('deep-links requested resume and supports manual selection without query param', async () => {
     apiMock.get.mockImplementation((url: string) => {
-      if (url === '/api/v1/resumes') return Promise.resolve(resumes);
-      if (url.startsWith('/api/v1/resume-versions?resume_id=')) return Promise.resolve([]);
+      if (url === '/api/v1/resumes/') return Promise.resolve(resumes);
+      if (url.startsWith('/api/v1/resume-versions/?resume_id=')) return Promise.resolve([]);
       return Promise.resolve({});
     });
 
@@ -62,8 +62,8 @@ describe('ResumeEditor integration', () => {
 
   it('shows invalid deep-link notice and back-to-resume action', async () => {
     apiMock.get.mockImplementation((url: string) => {
-      if (url === '/api/v1/resumes') return Promise.resolve(resumes);
-      if (url.startsWith('/api/v1/resume-versions?resume_id=')) return Promise.resolve([]);
+      if (url === '/api/v1/resumes/') return Promise.resolve(resumes);
+      if (url.startsWith('/api/v1/resume-versions/?resume_id=')) return Promise.resolve([]);
       return Promise.resolve({});
     });
 
@@ -76,8 +76,8 @@ describe('ResumeEditor integration', () => {
   it('handles version 503, preview, and export blob with correct contract', async () => {
     const blob = new Blob(['pdf'], { type: 'application/pdf' });
     apiMock.get.mockImplementation((url: string) => {
-      if (url === '/api/v1/resumes') return Promise.resolve(resumes);
-      if (url.startsWith('/api/v1/resume-versions?resume_id=r1')) {
+      if (url === '/api/v1/resumes/') return Promise.resolve(resumes);
+      if (url.startsWith('/api/v1/resume-versions/?resume_id=r1')) {
         return Promise.reject(new ApiError('Resume version storage is unavailable. Apply required resume migrations.', 503));
       }
       if (url.startsWith('/api/v1/resume-preview?')) {
@@ -116,8 +116,8 @@ describe('ResumeEditor integration', () => {
   it('restores a selected version into the editor and exports that version when clean', async () => {
     const blob = new Blob(['pdf'], { type: 'application/pdf' });
     apiMock.get.mockImplementation((url: string) => {
-      if (url === '/api/v1/resumes') return Promise.resolve(resumes);
-      if (url === '/api/v1/resume-versions?resume_id=r1') {
+      if (url === '/api/v1/resumes/') return Promise.resolve(resumes);
+      if (url === '/api/v1/resume-versions/?resume_id=r1') {
         return Promise.resolve([
           { id: 'v1', name: 'Saved Version', version_number: 1, template: 'modern', created_at: '2026-01-01T00:00:00Z' },
         ]);
@@ -184,8 +184,8 @@ describe('ResumeEditor integration', () => {
   it('keeps current editor content when version load fails and asks before replacing dirty edits', async () => {
     const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
     apiMock.get.mockImplementation((url: string) => {
-      if (url === '/api/v1/resumes') return Promise.resolve(resumes);
-      if (url === '/api/v1/resume-versions?resume_id=r1') {
+      if (url === '/api/v1/resumes/') return Promise.resolve(resumes);
+      if (url === '/api/v1/resume-versions/?resume_id=r1') {
         return Promise.resolve([
           { id: 'v1', name: 'Saved Version', version_number: 1, template: 'professional', created_at: '2026-01-01T00:00:00Z' },
         ]);
@@ -222,8 +222,8 @@ describe('ResumeEditor integration', () => {
 
   it('restores accepted rewrite notes from a saved version and keeps them visible', async () => {
     apiMock.get.mockImplementation((url: string) => {
-      if (url === '/api/v1/resumes') return Promise.resolve(resumes);
-      if (url === '/api/v1/resume-versions?resume_id=r1') {
+      if (url === '/api/v1/resumes/') return Promise.resolve(resumes);
+      if (url === '/api/v1/resume-versions/?resume_id=r1') {
         return Promise.resolve([{ id: 'v1', name: 'Saved Version', version_number: 1, template: 'professional', created_at: '2026-01-01T00:00:00Z' }]);
       }
       if (url === '/api/v1/resume-versions/v1') {
@@ -264,8 +264,8 @@ describe('ResumeEditor integration', () => {
   it('applies summary/work-experience rewrites safely and keeps manual-review sections non-auto', async () => {
     const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
     apiMock.get.mockImplementation((url: string) => {
-      if (url === '/api/v1/resumes') return Promise.resolve(resumes);
-      if (url === '/api/v1/resume-versions?resume_id=r1') return Promise.resolve([{ id: 'v1', name: 'Saved Version', version_number: 1, template: 'professional', created_at: '2026-01-01T00:00:00Z' }]);
+      if (url === '/api/v1/resumes/') return Promise.resolve(resumes);
+      if (url === '/api/v1/resume-versions/?resume_id=r1') return Promise.resolve([{ id: 'v1', name: 'Saved Version', version_number: 1, template: 'professional', created_at: '2026-01-01T00:00:00Z' }]);
       if (url === '/api/v1/resume-versions/v1') {
         return Promise.resolve({
           id: 'v1', name: 'Saved Version', version_number: 1, template: 'professional',
@@ -286,7 +286,7 @@ describe('ResumeEditor integration', () => {
       return Promise.resolve({});
     });
     apiMock.post.mockImplementation((url: string) => {
-      if (url === '/api/v1/resume-versions') return Promise.resolve({ id: 'v2', version_number: 2 });
+      if (url === '/api/v1/resume-versions/') return Promise.resolve({ id: 'v2', version_number: 2 });
       return Promise.resolve({});
     });
 
@@ -319,4 +319,45 @@ describe('ResumeEditor integration', () => {
     expect(screen.getByDisplayValue('Old proj')).toBeTruthy();
     expect(screen.getAllByText(/Manual review only/i).length).toBeGreaterThan(0);
     confirmSpy.mockRestore();
+  });
+
+  it('saves resume versions with canonical trailing-slash collection URLs only', async () => {
+    apiMock.get.mockImplementation((url: string) => {
+      if (url === '/api/v1/resumes/') return Promise.resolve(resumes);
+      if (url.startsWith('/api/v1/resume-versions/?resume_id=')) return Promise.resolve([]);
+      return Promise.resolve({});
+    });
+    apiMock.post.mockImplementation((url: string) => {
+      if (url === '/api/v1/resume-versions/') return Promise.resolve({ id: 'v2', version_number: 1 });
+      return Promise.resolve({});
+    });
+
+    renderEditor('/resume/editor');
+    await screen.findByDisplayValue('r1');
+    fireEvent.click(screen.getByDisplayValue('r1'));
+    fireEvent.click(screen.getByRole('button', { name: /Open Editor/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Save Resume Version/i }));
+
+    await waitFor(() => {
+      expect(apiMock.post).toHaveBeenCalledWith('/api/v1/resume-versions/', expect.objectContaining({ resume_id: 'r1' }));
+    });
+
+    const urls = [
+      ...apiMock.get.mock.calls,
+      ...apiMock.post.mock.calls,
+      ...apiMock.patch.mock.calls,
+      ...apiMock.delete.mock.calls,
+    ].map((call: unknown[]) => String(call[0]));
+    const slashlessCollections = [
+      '/api/v1/resumes',
+      '/api/v1/resume-versions',
+      '/api/v1/resume-rewrites',
+      '/api/v1/resume-analyses',
+    ];
+    for (const url of urls) {
+      expect(slashlessCollections).not.toContain(url.split('?')[0]);
+    }
+    expect(urls).toContain('/api/v1/resumes/');
+    expect(urls).toContain('/api/v1/resume-versions/');
+    expect(urls.some((url) => url.startsWith('/api/v1/resume-versions/?resume_id='))).toBe(true);
   });

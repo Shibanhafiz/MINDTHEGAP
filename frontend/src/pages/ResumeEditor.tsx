@@ -121,7 +121,7 @@ export const ResumeEditor = () => {
       try {
         setLoadingResumes(true);
         setResumeLoadError(null);
-        const response = await api.get<Array<{ id: string; display_name: string; file_type?: string }>>('/api/v1/resumes');
+        const response = await api.get<Array<{ id: string; display_name: string; file_type?: string }>>('/api/v1/resumes/');
         const list = Array.isArray(response) ? response : [];
         setResumes(list);
 
@@ -160,7 +160,7 @@ export const ResumeEditor = () => {
       try {
         setVersionsError(null);
         const response = await api.get<Array<{ id: string; name: string; version: number; version_number?: number; created_at: string; template?: string; content?: unknown }>>(
-          `/api/v1/resume-versions?resume_id=${encodeURIComponent(resumeId)}`
+          `/api/v1/resume-versions/?resume_id=${encodeURIComponent(resumeId)}`
         );
         setVersions(Array.isArray(response) ? response : []);
         setVersionStorageUnavailable(false);
@@ -424,7 +424,7 @@ export const ResumeEditor = () => {
     }
     setIsSubmitting(true);
     try {
-      const created = await api.post<{ id?: string; version_number?: number }>('/api/v1/resume-versions', {
+      const created = await api.post<{ id?: string; version_number?: number }>('/api/v1/resume-versions/', {
         resume_id: selectedResume.id,
         name: `Edited Resume - ${new Date().toLocaleDateString()}`,
         description: 'Editor-saved version',
@@ -438,7 +438,7 @@ export const ResumeEditor = () => {
       setShowEditor(false);
       setShowVersionManagement(true);
       const refreshed = await api.get<Array<{ id: string; name: string; version: number; version_number?: number; created_at: string; template?: string; content?: unknown }>>(
-        `/api/v1/resume-versions?resume_id=${encodeURIComponent(selectedResume.id)}`
+        `/api/v1/resume-versions/?resume_id=${encodeURIComponent(selectedResume.id)}`
       );
       setVersions(Array.isArray(refreshed) ? refreshed : []);
       toast({
@@ -468,7 +468,7 @@ export const ResumeEditor = () => {
     try {
       await api.delete(`/api/v1/resume-versions/${versionId}`);
       const refreshed = await api.get<Array<{ id: string; name: string; version: number; version_number?: number; created_at: string; template?: string; content?: unknown }>>(
-        `/api/v1/resume-versions?resume_id=${encodeURIComponent(selectedResume.id)}`
+        `/api/v1/resume-versions/?resume_id=${encodeURIComponent(selectedResume.id)}`
       );
       setVersions(Array.isArray(refreshed) ? refreshed : []);
       toast({

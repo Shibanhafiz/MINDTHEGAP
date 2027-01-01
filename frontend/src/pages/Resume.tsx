@@ -511,15 +511,18 @@ export const Resume = () => {
       };
       try {
         const versions = await api.get<Array<{ id: string; content?: unknown; version_number?: number; template?: string | null }>>(
-          `/api/v1/resume-versions?resume_id=${encodeURIComponent(rewriteResult.resume_id)}`
+          `/api/v1/resume-versions/?resume_id=${encodeURIComponent(rewriteResult.resume_id)}`
         );
         const latest = Array.isArray(versions) && versions.length > 0 ? versions[0] : null;
         if (latest?.content) {
           const parsed = typeof latest.content === 'string' ? JSON.parse(latest.content) : latest.content;
           if (parsed && typeof parsed === 'object') base = { ...base, ...(parsed as Record<string, unknown>) };
         }
-      } catch {
-        // If versions unavailable, continue with empty base (new version still created explicitly by user action).
+      } catch (err) {
+        const message = errorMessage(err, 'Failed to load existing resume versions.');
+        setRewriteError(message);
+        toast({ title: 'Load versions failed', description: message, status: 'error', duration: 5000 });
+        return;
       }
 
       const next = { ...base };
@@ -537,7 +540,7 @@ export const Resume = () => {
         next.accepted_rewrites = map;
       }
 
-      const versionCountRes = await api.get<Array<{ id: string }>>(`/api/v1/resume-versions?resume_id=${encodeURIComponent(rewriteResult.resume_id)}`);
+      const versionCountRes = await api.get<Array<{ id: string }>>(`/api/v1/resume-versions/?resume_id=${encodeURIComponent(rewriteResult.resume_id)}`);
       const versionNumber = Array.isArray(versionCountRes) ? versionCountRes.length + 1 : 1;
       await api.post('/api/v1/resume-versions/', {
         resume_id: rewriteResult.resume_id,

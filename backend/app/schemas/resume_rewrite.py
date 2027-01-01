@@ -1,9 +1,20 @@
+import json
 import uuid
 from datetime import datetime
-from typing import Optional, List
+from typing import Optional, List, Literal
 
 from typing import Any
 from pydantic import BaseModel, Field, field_validator
+
+
+RewriteSection = Literal[
+    "professional_summary",
+    "work_experience",
+    "project_descriptions",
+    "skills",
+    "achievements",
+    "certifications_education",
+]
 
 
 class ResumeRewriteCreate(BaseModel):
@@ -18,7 +29,7 @@ class ResumeRewriteCreate(BaseModel):
     job_description_id: Optional[uuid.UUID] = Field(
         default=None, description="Existing job description, or paste new text"
     )
-    section: str = Field(
+    section: RewriteSection = Field(
         ...,
         description="Which resume section to rewrite",
     )
@@ -59,6 +70,19 @@ class ResumeRewriteResponse(BaseModel):
     updated_at: datetime
 
     model_config = {"from_attributes": True}
+
+    @field_validator("generation_metadata", mode="before")
+    @classmethod
+    def _parse_generation_metadata(cls, value: Any) -> Any:
+        if value is None:
+            return {}
+        if isinstance(value, str):
+            try:
+                parsed = json.loads(value)
+            except (json.JSONDecodeError, TypeError):
+                return {}
+            return parsed if isinstance(parsed, dict) else {}
+        return value
 
 
 class ResumeRewriteList(BaseModel):
