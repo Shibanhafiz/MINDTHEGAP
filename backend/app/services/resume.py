@@ -100,7 +100,11 @@ def _extract_pdf_text(file_bytes: bytes) -> str:
     if not file_bytes:
         raise ValueError("Empty PDF file")
 
-    text = pdf_extract_text(BytesIO(file_bytes))
+    try:
+        text = pdf_extract_text(BytesIO(file_bytes))
+    except Exception as exc:
+        # Encrypted/corrupt PDFs can raise pdfminer or stdlib exceptions.
+        raise ValueError(f"Could not read PDF content: {exc.__class__.__name__}") from exc
 
     if not text or not text.strip():
         raise ValueError("PDF has no extractable text")
@@ -116,7 +120,11 @@ def _extract_docx_text(file_bytes: bytes) -> str:
     if not file_bytes:
         raise ValueError("Empty DOCX file")
 
-    doc = DocxDocument(BytesIO(file_bytes))
+    try:
+        doc = DocxDocument(BytesIO(file_bytes))
+    except Exception as exc:
+        # Corrupt/malicious ZIP containers should be a 400, not a 500.
+        raise ValueError(f"Corrupt DOCX: {exc.__class__.__name__}") from exc
 
     parts: list[str] = []
 
@@ -382,7 +390,7 @@ def _extract_structured_data(extracted_text: str) -> dict:
                 if lines[j].strip() and not any(
                     s in (lines[j].strip().lower())
                     for s in summary_keywords
-                    + {"skills", "projects", "work experience", "certifications", "achievements"}
+                    | {"skills", "projects", "work experience", "certifications", "achievements"}
                 ):
                     edu_lines.append(lines[j].strip())
                 else:

@@ -361,3 +361,89 @@ describe('ResumeEditor integration', () => {
     expect(urls).toContain('/api/v1/resume-versions/');
     expect(urls.some((url) => url.startsWith('/api/v1/resume-versions/?resume_id='))).toBe(true);
   });
+
+  it('renders preview in a sandboxed iframe (no script execution surface)', async () => {
+    const previewHtml = '<html><body><h1>AT&amp;T &lt;b&gt;bold&lt;/b&gt;</h1><script>window.__xss=1</script></body></html>';
+    const version = { id: 'v1', name: 'Version 1', version: 1, content: '{}', template: 'modern', created_at: '2026-01-01T00:00:00Z' };
+    apiMock.get.mockImplementation((url: string) => {
+      if (url === '/api/v1/resumes/') return Promise.resolve(resumes);
+      if (url.startsWith('/api/v1/resume-versions/?resume_id=')) return Promise.resolve([version]);
+      if (url === '/api/v1/resume-versions/v1') return Promise.resolve(version);
+      if (url.startsWith('/api/v1/resume-preview?')) return Promise.resolve({ html: previewHtml, css: '', template: 'modern' });
+      return Promise.resolve({});
+    });
+
+    renderEditor('/resume/editor');
+    await screen.findByDisplayValue('r1');
+    fireEvent.click(screen.getByDisplayValue('r1'));
+    fireEvent.click(screen.getByRole('button', { name: /Open Editor/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Version History/i }));
+    fireEvent.click(await screen.findByText('Version 1'));
+    await waitFor(() => {
+      expect(apiMock.get).toHaveBeenCalledWith('/api/v1/resume-versions/v1');
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Preview & Export/i }));
+
+    const frame = await screen.findByTitle('Resume preview') as HTMLIFrameElement;
+    expect(frame.tagName.toLowerCase()).toBe('iframe');
+    expect(frame.getAttribute('sandbox')).toBe('');
+    expect(frame.getAttribute('srcdoc')).toContain('&lt;b&gt;bold&lt;/b&gt;');
+    expect(frame.getAttribute('srcdoc')).not.toContain('<b>bold</b>');
+  });
+
+  it('preserves unapplied accepted_rewrites metadata when saving a new version', async () => {
+    const versionWithNotes = {
+      id: 'v-note',
+      name: 'Version 1',
+      version: 1,
+      content: JSON.stringify({
+        personal_info: { full_name: 'Jane Doe', email: '', phone: '', location: '', linkedin_url: '', github_url: '', portfolio_url: '' },
+        summary: 'Original summary',
+        experiences: [],
+        educations: [],
+        projects: [],
+        skills: [],
+        accepted_rewrites: {
+          work_experience: {
+            rewritten_content: 'Improved work experience text',
+            original_content: 'Old work experience text',
+          },
+        },
+      }),
+      template: 'professional',
+      created_at: '2026-01-01T00:00:00Z',
+    };
+
+    apiMock.get.mockImplementation((url: string) => {
+      if (url === '/api/v1/resumes/') return Promise.resolve(resumes);
+      if (url.startsWith('/api/v1/resume-versions/?resume_id=')) return Promise.resolve([versionWithNotes]);
+      if (url === '/api/v1/resume-versions/v-note') return Promise.resolve(versionWithNotes);
+      return Promise.resolve({});
+    });
+    apiMock.post.mockImplementation((url: string) => {
+      if (url === '/api/v1/resume-versions/') return Promise.resolve({ id: 'v2', version_number: 2 });
+      return Promise.resolve({});
+    });
+
+    renderEditor('/resume/editor');
+    await screen.findByDisplayValue('r1');
+    fireEvent.click(screen.getByDisplayValue('r1'));
+    fireEvent.click(screen.getByRole('button', { name: /Open Editor/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Version History/i }));
+    fireEvent.click(await screen.findByText('Version 1'));
+    await waitFor(() => {
+      expect(apiMock.get).toHaveBeenCalledWith('/api/v1/resume-versions/v-note');
+    });
+
+    await screen.findByText(/Accepted rewrite suggestions/i);
+    expect(screen.getByText('Improved work experience text')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /Save Resume Version/i }));
+    await waitFor(() => expect(apiMock.post).toHaveBeenCalledWith('/api/v1/resume-versions/', expect.any(Object)));
+
+    const saveCall = apiMock.post.mock.calls.find((c: unknown[]) => c[0] === '/api/v1/resume-versions/');
+    const payload = (saveCall?.[1] as { content?: string })?.content;
+    const parsed = JSON.parse(payload || '{}');
+    expect(parsed.accepted_rewrites?.work_experience?.rewritten_content).toBe('Improved work experience text');
+    expect(parsed.summary).toBe('Original summary');
+  });

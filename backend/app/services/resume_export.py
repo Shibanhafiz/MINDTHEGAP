@@ -35,6 +35,11 @@ def _parse_resume_content(content: str) -> dict:
         return {}
 
 
+def _esc(value: Any) -> str:
+    """Escape user-controlled text before inserting it into HTML or ReportLab markup."""
+    return html.escape("" if value is None else str(value), quote=True)
+
+
 def _accepted_rewrite_notes(resume_data: dict) -> list[tuple[str, str]]:
     """Return accepted rewrites that are not safely auto-mapped to structured fields.
 
@@ -388,13 +393,14 @@ def generate_pdf(resume_data: dict, template: str = "professional") -> BytesIO:
         spaceAfter=2,
     )
 
-    # Build story (content list)
+    # Build story (content list). Every user-controlled value is escaped before
+    # reaching ReportLab's XML-like Paragraph parser; static template markup stays.
     story = []
 
     # Personal information - name
     personal_info = resume_data.get('personal_info', {})
     if personal_info.get('full_name'):
-        story.append(Paragraph(personal_info['full_name'], title_style))
+        story.append(Paragraph(_esc(personal_info['full_name']), title_style))
         story.append(Spacer(1, 4))
 
     # Contact information
@@ -409,7 +415,7 @@ def generate_pdf(resume_data: dict, template: str = "professional") -> BytesIO:
                 'github_url': 'GitHub',
                 'portfolio_url': 'Portfolio',
             }
-            contact_parts.append(f'<strong>{label_map[key]}:</strong> {personal_info[key]}')
+            contact_parts.append(f'<strong>{label_map[key]}:</strong> {_esc(personal_info[key])}')
 
     if contact_parts:
         story.append(Paragraph(' | '.join(contact_parts), contact_style))
@@ -419,7 +425,7 @@ def generate_pdf(resume_data: dict, template: str = "professional") -> BytesIO:
     summary = resume_data.get('summary', '')
     if summary:
         story.append(Paragraph('Professional Summary', heading2_style))
-        story.append(Paragraph(summary, body_style))
+        story.append(Paragraph(_esc(summary), body_style))
         story.append(Spacer(1, 6))
 
     # Work experience
@@ -434,25 +440,25 @@ def generate_pdf(resume_data: dict, template: str = "professional") -> BytesIO:
 
             # Job title and company
             story.append(Paragraph(
-                f'<b>{job_title}</b> at {company}',
+                f'<b>{_esc(job_title)}</b> at {_esc(company)}',
                 ParagraphStyle('ExpTitle', parent=body_style, fontSize=10 if template != "minimal" else 9, leading=13)
             ))
 
             # Dates
             dates = ''
             if exp.get('start_date'):
-                dates += exp['start_date']
+                dates += str(exp['start_date'])
             if exp.get('end_date'):
                 if exp.get('current'):
                     dates += ' (Current)'
                 else:
                     dates += f' – {exp["end_date"]}'
             if dates:
-                story.append(Paragraph(dates, ParagraphStyle('ExpDate', parent=body_style, fontSize=9, leading=12, textColor=HexColor('#4a5568'))))
+                story.append(Paragraph(_esc(dates), ParagraphStyle('ExpDate', parent=body_style, fontSize=9, leading=12, textColor=HexColor('#4a5568'))))
 
             # Description
             if description:
-                story.append(Paragraph(description, body_style))
+                story.append(Paragraph(_esc(description), body_style))
 
             story.append(Spacer(1, 4))
 
@@ -471,15 +477,15 @@ def generate_pdf(resume_data: dict, template: str = "professional") -> BytesIO:
             if institution:
                 edu_text += f' at {institution}'
 
-            story.append(Paragraph(edu_text, ParagraphStyle('EduInfo', parent=body_style, fontSize=10 if template != "minimal" else 9, leading=13)))
+            story.append(Paragraph(_esc(edu_text), ParagraphStyle('EduInfo', parent=body_style, fontSize=10 if template != "minimal" else 9, leading=13)))
 
             if dates := (
                 (edu.get('start_date') or '') + ' – ' + (edu.get('end_date') or '')
             ).strip(' – '):
-                story.append(Paragraph(dates.strip(' – '), ParagraphStyle('EduDate', parent=body_style, fontSize=9, leading=12, textColor=HexColor('#4a5568'))))
+                story.append(Paragraph(_esc(dates.strip(' – ')), ParagraphStyle('EduDate', parent=body_style, fontSize=9, leading=12, textColor=HexColor('#4a5568'))))
 
             if description:
-                story.append(Paragraph(description, body_style))
+                story.append(Paragraph(_esc(description), body_style))
 
             story.append(Spacer(1, 4))
 
@@ -494,13 +500,13 @@ def generate_pdf(resume_data: dict, template: str = "professional") -> BytesIO:
             technologies = proj.get('technologies', '')
 
             if name:
-                story.append(Paragraph(name, ParagraphStyle('ProjName', parent=body_style, fontSize=10 if template != "minimal" else 9, leading=13)))
+                story.append(Paragraph(_esc(name), ParagraphStyle('ProjName', parent=body_style, fontSize=10 if template != "minimal" else 9, leading=13)))
 
             if technologies:
-                story.append(Paragraph(technologies, ParagraphStyle('ProjTech', parent=body_style, fontSize=9, leading=12, textColor=HexColor('#4a5568'))))
+                story.append(Paragraph(_esc(technologies), ParagraphStyle('ProjTech', parent=body_style, fontSize=9, leading=12, textColor=HexColor('#4a5568'))))
 
             if description:
-                story.append(Paragraph(description, body_style))
+                story.append(Paragraph(_esc(description), body_style))
 
             story.append(Spacer(1, 4))
 
@@ -509,8 +515,8 @@ def generate_pdf(resume_data: dict, template: str = "professional") -> BytesIO:
     if skills:
         story.append(Paragraph('Skills', heading2_style))
 
-        tech_skills = [s.get('name', '') for s in skills if s.get('category') == 'technical']
-        other_skills = [s.get('name', '') for s in skills if s.get('category') == 'other']
+        tech_skills = [_esc(s.get('name', '')) for s in skills if s.get('category') == 'technical']
+        other_skills = [_esc(s.get('name', '')) for s in skills if s.get('category') == 'other']
 
         if tech_skills:
             story.append(Paragraph(', '.join(tech_skills[:10]), body_style))
@@ -522,8 +528,8 @@ def generate_pdf(resume_data: dict, template: str = "professional") -> BytesIO:
     if accepted_notes:
         story.append(Paragraph('Accepted Rewrite Suggestions (review/applied manually)', heading2_style))
         for label, text in accepted_notes:
-            story.append(Paragraph(f'<b>{label}</b>', ParagraphStyle('RewriteNoteLabel', parent=body_style, fontSize=10, leading=13)))
-            story.append(Paragraph(text, body_style))
+            story.append(Paragraph(f'<b>{_esc(label)}</b>', ParagraphStyle('RewriteNoteLabel', parent=body_style, fontSize=10, leading=13)))
+            story.append(Paragraph(_esc(text), body_style))
 
     # Build PDF
     doc.build(story)
@@ -547,10 +553,10 @@ def generate_pdf_html(resume_data: dict, template: str = "professional") -> dict
     # Build HTML based on template
     html_parts = []
 
-    # Personal info
+    # Personal info (every user-controlled value is escaped; static markup is preserved)
     personal_info = resume_data.get('personal_info', {})
     if personal_info.get('full_name'):
-        html_parts.append(f'<h1 style="text-align: center; margin-bottom: 0;">{personal_info["full_name"]}</h1>')
+        html_parts.append(f'<h1 style="text-align: center; margin-bottom: 0;">{_esc(personal_info["full_name"])}</h1>')
 
     contact_parts = []
     for key in ['email', 'phone', 'location', 'linkedin_url', 'github_url', 'portfolio_url']:
@@ -563,7 +569,7 @@ def generate_pdf_html(resume_data: dict, template: str = "professional") -> dict
                 'github_url': 'GitHub',
                 'portfolio_url': 'Portfolio',
             }
-            contact_parts.append(f'<p style="margin: 2px 0; font-size: 10px;"><strong>{label_map[key]}:</strong> {personal_info[key]}</p>')
+            contact_parts.append(f'<p style="margin: 2px 0; font-size: 10px;"><strong>{label_map[key]}:</strong> {_esc(personal_info[key])}</p>')
 
     if contact_parts:
         html_parts.append('<div style="margin-bottom: 20px; text-align: center;">' + ''.join(contact_parts) + '</div>')
@@ -572,7 +578,7 @@ def generate_pdf_html(resume_data: dict, template: str = "professional") -> dict
     summary = resume_data.get('summary', '')
     if summary:
         html_parts.append(f'<h2 style="border-bottom: 1px solid #ddd; padding-bottom: 10px; margin-top: 20px;">Professional Summary</h2>')
-        html_parts.append(f'<p style="line-height: 1.6; margin: 10px 0;">{summary}</p>')
+        html_parts.append(f'<p style="line-height: 1.6; margin: 10px 0;">{_esc(summary)}</p>')
 
     # Work experience
     experiences = resume_data.get('experiences', [])
@@ -580,18 +586,18 @@ def generate_pdf_html(resume_data: dict, template: str = "professional") -> dict
         html_parts.append('<h2 style="border-bottom: 1px solid #ddd; padding-bottom: 10px; margin-top: 20px;">Work Experience</h2>')
         for exp in experiences:
             html_parts.append(f'<div style="margin-bottom: 15px; page-break-inside: avoid;">')
-            html_parts.append(f'<p><strong>{exp.get("job_title", "")} at {exp.get("company", "")}</strong>')
+            html_parts.append(f'<p><strong>{_esc(exp.get("job_title", ""))} at {_esc(exp.get("company", ""))}</strong>')
             dates = ''
             if exp.get('start_date'):
-                dates += exp['start_date']
+                dates += str(exp['start_date'])
             if exp.get('end_date'):
                 if exp.get('current'):
                     dates += ' (Current)'
                 else:
                     dates += f' – {exp["end_date"]}'
             if dates:
-                html_parts.append(f'<span style="font-size: 0.9em; color: #666;">{dates}</span>')
-            html_parts.append(f'<p style="margin: 5px 0; line-height: 1.6;">{exp.get("description", "")}</p>')
+                html_parts.append(f'<span style="font-size: 0.9em; color: #666;">{_esc(dates)}</span>')
+            html_parts.append(f'<p style="margin: 5px 0; line-height: 1.6;">{_esc(exp.get("description", ""))}</p>')
             html_parts.append('</div>')
 
     # Education
@@ -600,15 +606,15 @@ def generate_pdf_html(resume_data: dict, template: str = "professional") -> dict
         html_parts.append('<h2 style="border-bottom: 1px solid #ddd; padding-bottom: 10px; margin-top: 20px;">Education</h2>')
         for edu in educations:
             html_parts.append(f'<div style="margin-bottom: 15px; page-break-inside: avoid;">')
-            html_parts.append(f'<p><strong>{edu.get("degree", "")} in {edu.get("field_of_study", "")}</strong> at {edu.get("institution", "")}</p>')
+            html_parts.append(f'<p><strong>{_esc(edu.get("degree", ""))} in {_esc(edu.get("field_of_study", ""))}</strong> at {_esc(edu.get("institution", ""))}</p>')
             dates = ''
             if edu.get('start_date'):
-                dates += edu['start_date']
+                dates += str(edu['start_date'])
             if edu.get('end_date'):
                 dates += f' – {edu["end_date"]}'
             if dates:
-                html_parts.append(f'<p style="font-size: 0.9em; color: #666; margin: 5px 0;">{dates}</p>')
-            html_parts.append(f'<p style="margin: 5px 0; line-height: 1.6; font-size: 0.9em;">{edu.get("description", "")}</p>')
+                html_parts.append(f'<p style="font-size: 0.9em; color: #666; margin: 5px 0;">{_esc(dates)}</p>')
+            html_parts.append(f'<p style="margin: 5px 0; line-height: 1.6; font-size: 0.9em;">{_esc(edu.get("description", ""))}</p>')
             html_parts.append('</div>')
 
     # Projects
@@ -617,19 +623,19 @@ def generate_pdf_html(resume_data: dict, template: str = "professional") -> dict
         html_parts.append('<h2 style="border-bottom: 1px solid #ddd; padding-bottom: 10px; margin-top: 20px;">Projects</h2>')
         for proj in projects:
             html_parts.append(f'<div style="margin-bottom: 15px; page-break-inside: avoid;">')
-            html_parts.append(f'<p><strong>{proj.get("name", "")}</strong></p>')
+            html_parts.append(f'<p><strong>{_esc(proj.get("name", ""))}</strong></p>')
             tech = proj.get('technologies', '')
             if tech:
-                html_parts.append(f'<p style="font-size: 0.9em; color: #666; margin: 5px 0;">{tech}</p>')
-            html_parts.append(f'<p style="margin: 5px 0; line-height: 1.6; font-size: 0.9em;">{proj.get("description", "")}</p>')
+                html_parts.append(f'<p style="font-size: 0.9em; color: #666; margin: 5px 0;">{_esc(tech)}</p>')
+            html_parts.append(f'<p style="margin: 5px 0; line-height: 1.6; font-size: 0.9em;">{_esc(proj.get("description", ""))}</p>')
             html_parts.append('</div>')
 
     # Skills
     skills = resume_data.get('skills', [])
     if skills:
         html_parts.append('<h2 style="border-bottom: 1px solid #ddd; padding-bottom: 10px; margin-top: 20px;">Skills</h2>')
-        tech_skills = [s.get('name', '') for s in skills if s.get('category') == 'technical']
-        other_skills = [s.get('name', '') for s in skills if s.get('category') == 'other']
+        tech_skills = [_esc(s.get('name', '')) for s in skills if s.get('category') == 'technical']
+        other_skills = [_esc(s.get('name', '')) for s in skills if s.get('category') == 'other']
 
         if tech_skills:
             html_parts.append(f'<p style="margin: 5px 0;">Technologies: {", ".join(tech_skills[:10])}</p>')
@@ -640,8 +646,8 @@ def generate_pdf_html(resume_data: dict, template: str = "professional") -> dict
     if accepted_notes:
         html_parts.append('<h2 style="border-bottom: 1px solid #ddd; padding-bottom: 10px; margin-top: 20px;">Accepted Rewrite Suggestions (review/applied manually)</h2>')
         for label, text in accepted_notes:
-            html_parts.append(f'<p><strong>{html.escape(label)}</strong></p>')
-            html_parts.append(f'<p style="margin: 5px 0; line-height: 1.6; font-size: 0.9em;">{html.escape(text)}</p>')
+            html_parts.append(f'<p><strong>{_esc(label)}</strong></p>')
+            html_parts.append(f'<p style="margin: 5px 0; line-height: 1.6; font-size: 0.9em;">{_esc(text)}</p>')
 
     css = f'''
     @page {{

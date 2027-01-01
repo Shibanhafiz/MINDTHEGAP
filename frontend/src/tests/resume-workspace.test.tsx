@@ -56,6 +56,12 @@ function renderPage() {
   return render(<MemoryRouter><Resume /></MemoryRouter>);
 }
 
+async function waitForRewriteResumeSelection(resumeId = 'r1') {
+  await waitFor(() => {
+    expect((screen.getByLabelText('Resume to rewrite') as HTMLSelectElement).value).toBe(resumeId);
+  });
+}
+
 describe('Resume workspace', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -346,6 +352,7 @@ describe('Resume workspace', () => {
 
     renderPage();
     expect((await screen.findAllByText('My Resume')).length).toBeGreaterThan(0);
+    await waitForRewriteResumeSelection();
     fireEvent.click(screen.getByRole('button', { name: 'Generate rewrite' }));
     const generatingButton = await screen.findByRole('button', { name: /Generating/i });
     expect((generatingButton as HTMLButtonElement).disabled).toBe(true);
@@ -383,6 +390,7 @@ describe('Resume workspace', () => {
 
     renderPage();
     expect((await screen.findAllByText('My Resume')).length).toBeGreaterThan(0);
+    await waitForRewriteResumeSelection();
     fireEvent.click(screen.getByRole('button', { name: 'Generate rewrite' }));
     expect(await screen.findByDisplayValue('New summary')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Accept rewrite' }));
@@ -424,6 +432,7 @@ describe('Resume workspace', () => {
 
     renderPage();
     expect((await screen.findAllByText('My Resume')).length).toBeGreaterThan(0);
+    await waitForRewriteResumeSelection();
     fireEvent.click(screen.getByRole('button', { name: 'Generate rewrite' }));
     expect(await screen.findByDisplayValue('New summary')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Accept rewrite' }));

@@ -509,11 +509,13 @@ export const Resume = () => {
         projects: [],
         skills: [],
       };
+      let existingVersions: Array<{ id: string; content?: unknown; version_number?: number; template?: string | null }> = [];
       try {
         const versions = await api.get<Array<{ id: string; content?: unknown; version_number?: number; template?: string | null }>>(
           `/api/v1/resume-versions/?resume_id=${encodeURIComponent(rewriteResult.resume_id)}`
         );
-        const latest = Array.isArray(versions) && versions.length > 0 ? versions[0] : null;
+        existingVersions = Array.isArray(versions) ? versions : [];
+        const latest = existingVersions.length > 0 ? existingVersions[0] : null;
         if (latest?.content) {
           const parsed = typeof latest.content === 'string' ? JSON.parse(latest.content) : latest.content;
           if (parsed && typeof parsed === 'object') base = { ...base, ...(parsed as Record<string, unknown>) };
@@ -540,8 +542,10 @@ export const Resume = () => {
         next.accepted_rewrites = map;
       }
 
-      const versionCountRes = await api.get<Array<{ id: string }>>(`/api/v1/resume-versions/?resume_id=${encodeURIComponent(rewriteResult.resume_id)}`);
-      const versionNumber = Array.isArray(versionCountRes) ? versionCountRes.length + 1 : 1;
+      const versionNumber = Math.max(
+        0,
+        ...existingVersions.map((v) => Number(v.version_number) || 0)
+      ) + 1;
       await api.post('/api/v1/resume-versions/', {
         resume_id: rewriteResult.resume_id,
         name: `Rewrite - ${REWRITE_SECTIONS.find(s => s.value === rewriteResult.section)?.label || rewriteResult.section} (${new Date().toLocaleDateString()})`,

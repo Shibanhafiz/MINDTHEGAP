@@ -1,4 +1,6 @@
 import logging
+import time
+import uuid
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request, status
@@ -23,6 +25,7 @@ logger = logging.getLogger("mindthegap")
 # Reject oversized request bodies early. Content-Length is checked when present;
 # framework-level body caps at a reverse proxy are still recommended in production.
 MAX_REQUEST_BODY_BYTES = 1_048_576  # 1 MiB
+MAX_RESUME_UPLOAD_BODY_BYTES = 6 * 1024 * 1024  # 5 MB file + multipart overhead
 
 
 @asynccontextmanager
@@ -57,6 +60,32 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
 
     @app.middleware("http")
+    async def request_context_middleware(request: Request, call_next):
+        request_id = request.headers.get("x-request-id") or str(uuid.uuid4())
+        request.state.request_id = request_id
+        started = time.perf_counter()
+        response = await call_next(request)
+        duration_ms = round((time.perf_counter() - started) * 1000, 2)
+        response.headers["X-Request-ID"] = request_id
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+        response.headers["Cross-Origin-Opener-Policy"] = "same-origin"
+        response.headers["Cross-Origin-Resource-Policy"] = "same-site"
+        if get_settings().cookie_secure:
+            response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+        logger.info(
+            "request method=%s path=%s status=%s duration_ms=%s request_id=%s",
+            request.method,
+            request.url.path,
+            response.status_code,
+            duration_ms,
+            request_id,
+        )
+        return response
+
+    @app.middleware("http")
     async def request_size_middleware(request: Request, call_next):
         content_length = request.headers.get("content-length")
         if content_length:
@@ -64,7 +93,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 declared_size = int(content_length)
             except ValueError:
                 declared_size = 0
-            if declared_size > MAX_REQUEST_BODY_BYTES:
+            path = request.url.path
+            limit = MAX_REQUEST_BODY_BYTES
+            resumes_path = f"{settings.api_v1_prefix}/resumes"
+            if request.method == "POST" and path.rstrip("/") == resumes_path:
+                limit = MAX_RESUME_UPLOAD_BODY_BYTES
+            if declared_size > limit:
                 return JSONResponse(
                     status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
                     content={"detail": "Request body too large."},

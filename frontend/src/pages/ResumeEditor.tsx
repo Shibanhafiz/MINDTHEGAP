@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../lib/api';
 import { ApiError } from '../lib/api';
@@ -58,6 +58,9 @@ interface EditorState {
   skills: Skill[];
 }
 
+const nextVersionNumber = (versions: Array<{ version_number?: number; version?: number }>) =>
+  Math.max(0, ...versions.map((v) => Number(v.version_number ?? v.version) || 0)) + 1;
+
 export const ResumeEditor = () => {
   const { user } = useAuth();
   const [searchParams] = useSearchParams();
@@ -110,7 +113,23 @@ export const ResumeEditor = () => {
   const [activeVersionId, setActiveVersionId] = useState<string | null>(null);
   const [isDirty, setIsDirty] = useState(false);
   const [isLoadingVersion, setIsLoadingVersion] = useState(false);
-  const [acceptedRewriteNotes, setAcceptedRewriteNotes] = useState<Array<{ section: string; key: string; content: string }>>([]);
+  const [acceptedRewrites, setAcceptedRewrites] = useState<Record<string, Record<string, unknown>>>({});
+
+  const acceptedRewriteNotes = useMemo(() => {
+    const labels: Record<string, string> = {
+      professional_summary: 'Professional summary',
+      work_experience: 'Work experience',
+      project_descriptions: 'Project descriptions',
+      skills: 'Skills',
+      achievements: 'Achievements',
+      certifications_education: 'Certifications / education',
+    };
+    return Object.entries(acceptedRewrites).map(([key, value]) => ({
+      section: labels[key] || key,
+      key,
+      content: typeof value?.rewritten_content === 'string' ? value.rewritten_content : '',
+    })).filter((note) => note.content.trim());
+  }, [acceptedRewrites]);
   const [appliedRewriteKeys, setAppliedRewriteKeys] = useState<Record<string, boolean>>({});
   const [rewriteApplyTarget, setRewriteApplyTarget] = useState<Record<string, string>>({});
 
@@ -250,7 +269,7 @@ export const ResumeEditor = () => {
     if (isDirty && !window.confirm('You have unsaved editor changes. Loading a saved version will replace them. Continue?')) {
       return;
     }
-    const previous = { values, selectedTemplate, activeVersionId, showEditor, showSetup, showVersionManagement, acceptedRewriteNotes, appliedRewriteKeys, rewriteApplyTarget };
+    const previous = { values, selectedTemplate, activeVersionId, showEditor, showSetup, showVersionManagement, acceptedRewrites, appliedRewriteKeys, rewriteApplyTarget };
     try {
       setIsLoadingVersion(true);
       const full = await api.get<{
@@ -265,27 +284,19 @@ export const ResumeEditor = () => {
       const normalized = normalizeVersionContent(rawContent);
       if (!normalized) throw new Error('Invalid version content');
 
-      const notes: Array<{ section: string; key: string; content: string }> = [];
       const rawObj = (rawContent && typeof rawContent === 'object') ? (rawContent as Record<string, unknown>) : null;
       const ar = rawObj?.accepted_rewrites;
+      const loadedRewrites: Record<string, Record<string, unknown>> = {};
       if (ar && typeof ar === 'object') {
-        const labels: Record<string, string> = {
-          professional_summary: 'Professional summary',
-          work_experience: 'Work experience',
-          project_descriptions: 'Project descriptions',
-          skills: 'Skills',
-          achievements: 'Achievements',
-          certifications_education: 'Certifications / education',
-        };
         for (const [section, val] of Object.entries(ar as Record<string, unknown>)) {
-          const v = val as Record<string, unknown> | null;
-          const text = typeof v?.rewritten_content === 'string' ? v.rewritten_content : '';
-          if (text.trim()) notes.push({ section: labels[section] || section, key: section, content: text });
+          if (val && typeof val === 'object') {
+            loadedRewrites[section] = val as Record<string, unknown>;
+          }
         }
       }
 
       setValues(normalized);
-      setAcceptedRewriteNotes(notes);
+      setAcceptedRewrites(loadedRewrites);
       setAppliedRewriteKeys({});
       setRewriteApplyTarget({});
       if (full.template === 'modern' || full.template === 'minimal' || full.template === 'professional') {
@@ -309,7 +320,7 @@ export const ResumeEditor = () => {
       setShowEditor(previous.showEditor);
       setShowSetup(previous.showSetup);
       setShowVersionManagement(previous.showVersionManagement);
-      setAcceptedRewriteNotes(previous.acceptedRewriteNotes);
+      setAcceptedRewrites(previous.acceptedRewrites);
       setAppliedRewriteKeys(previous.appliedRewriteKeys);
       setRewriteApplyTarget(previous.rewriteApplyTarget);
       toast({
@@ -323,12 +334,22 @@ export const ResumeEditor = () => {
     }
   };
 
+  const markRewriteApplied = (key: string) => {
+    setAppliedRewriteKeys((prev) => ({ ...prev, [key]: true }));
+    setAcceptedRewrites((prev) => {
+      if (!(key in prev)) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  };
+
   const applyAcceptedRewrite = (note: { section: string; key: string; content: string }) => {
     const key = note.key;
     if (key === 'professional_summary') {
       if (!window.confirm('Apply this rewrite to Professional Summary? This will replace the current summary in the editor (you can still cancel by not saving).')) return;
       setValues((prev) => ({ ...prev, summary: note.content }));
-      setAppliedRewriteKeys((prev) => ({ ...prev, [key]: true }));
+      markRewriteApplied(key);
       setIsDirty(true);
       toast({ title: 'Rewrite applied', description: 'Professional summary updated in editor. Save a new version when ready.', status: 'success', duration: 3000 });
       return;
@@ -342,7 +363,7 @@ export const ResumeEditor = () => {
       }
       if (!window.confirm(`Apply this rewrite to Work Experience #${idx + 1} description? This replaces only that description.`)) return;
       setValues((prev) => ({ ...prev, experiences: prev.experiences.map((item, i) => i === idx ? { ...item, description: note.content } : item) }));
-      setAppliedRewriteKeys((prev) => ({ ...prev, [key]: true }));
+      markRewriteApplied(key);
       setIsDirty(true);
       toast({ title: 'Rewrite applied', description: 'Selected experience description updated. Save a new version when ready.', status: 'success', duration: 3000 });
       return;
@@ -356,7 +377,7 @@ export const ResumeEditor = () => {
       }
       if (!window.confirm(`Apply this rewrite to Project #${idx + 1} description? This replaces only that description.`)) return;
       setValues((prev) => ({ ...prev, projects: prev.projects.map((item, i) => i === idx ? { ...item, description: note.content } : item) }));
-      setAppliedRewriteKeys((prev) => ({ ...prev, [key]: true }));
+      markRewriteApplied(key);
       setIsDirty(true);
       toast({ title: 'Rewrite applied', description: 'Selected project description updated. Save a new version when ready.', status: 'success', duration: 3000 });
       return;
@@ -370,7 +391,7 @@ export const ResumeEditor = () => {
       }
       if (!window.confirm(`Apply this rewrite to Education #${idx + 1} description? This replaces only that description.`)) return;
       setValues((prev) => ({ ...prev, educations: prev.educations.map((item, i) => i === idx ? { ...item, description: note.content } : item) }));
-      setAppliedRewriteKeys((prev) => ({ ...prev, [key]: true }));
+      markRewriteApplied(key);
       setIsDirty(true);
       toast({ title: 'Rewrite applied', description: 'Selected education description updated. Save a new version when ready.', status: 'success', duration: 3000 });
       return;
@@ -424,13 +445,19 @@ export const ResumeEditor = () => {
     }
     setIsSubmitting(true);
     try {
+      const { personalInfo, ...structuredFields } = values;
+      const savedContent = {
+        personal_info: personalInfo,
+        ...structuredFields,
+        ...(Object.keys(acceptedRewrites).length > 0 ? { accepted_rewrites: acceptedRewrites } : {}),
+      };
       const created = await api.post<{ id?: string; version_number?: number }>('/api/v1/resume-versions/', {
         resume_id: selectedResume.id,
         name: `Edited Resume - ${new Date().toLocaleDateString()}`,
         description: 'Editor-saved version',
-        content: JSON.stringify(values),
+        content: JSON.stringify(savedContent),
         template: selectedTemplate,
-        version_number: versions.length + 1,
+        version_number: nextVersionNumber(versions),
         is_default: false,
       });
       if (created?.id) setActiveVersionId(created.id);
@@ -1276,7 +1303,7 @@ export const ResumeEditor = () => {
                 <div>
                   <label className="text-sm text-accent-hover hover:underline">Version</label>
                   <p className="text-muted small">
-                    Version {versions.length + 1} of {versions.length || 1}
+                    Version {nextVersionNumber(versions)} of {versions.length || 1}
                   </p>
                 </div>
 
@@ -1303,9 +1330,13 @@ export const ResumeEditor = () => {
               <div>
                 <h3 className="text-sm font-medium text-ink mb-3">Preview</h3>
                 {previewError && <p role="alert" className="text-sm text-error mb-2">{previewError}</p>}
-                <div
-                  className="border rounded-lg border-border/50 overflow-hidden h-[400px] md:h-[600px] bg-white"
-                  dangerouslySetInnerHTML={{ __html: previewHtml }}
+                {/* Sandboxed iframe keeps backend HTML/CSS rendering while preventing
+                    any embedded script or event handler from executing in the app origin. */}
+                <iframe
+                  title="Resume preview"
+                  srcDoc={previewHtml}
+                  sandbox=""
+                  className="w-full border rounded-lg border-border/50 overflow-hidden h-[400px] md:h-[600px] bg-white"
                 />
                 <div className="mt-4 text-xs text-muted">
                   {previewCss ? 'Custom CSS applied' : 'Default template styles'}
